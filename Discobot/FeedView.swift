@@ -552,7 +552,10 @@ struct FeedView: View {
         // Shuffle spares
         spares.shuffle()
 
-        // Join spare items to the bottom of the feed
-        return items + spares
+        // Join spare items to the bottom of the feed, dropping repeats of items that appear in more
+        // than one recommendation group. The first occurrence is kept, so an item in the top section
+        // wins over a copy among the spares.
+        var seenIDs = Set<MusicItemID>()
+        return (items + spares).filter { seenIDs.insert($0.item.id).inserted }
     }
 }
