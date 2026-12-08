@@ -317,10 +317,19 @@ struct FeedView: View {
         print("Current index changed")
         // If it's the first time the user has changed page, unmute
         initiatePreviews()
+        prepareNearbyPreviews()
         if !previewMuted {
             resumeOrStartPreview()
         }
         loadMoreIfNeeded()
+    }
+
+    /// Prefetches previews for the current card and its neighbours, so moving between them is quick.
+    private func prepareNearbyPreviews() {
+        let pages = filteredPages
+        guard !pages.isEmpty else { return }
+        let nearby = max(currentIndex - 1, 0)...min(currentIndex + 1, pages.count - 1)
+        PreviewCache.shared.prepare(pages[nearby].map(\.item))
     }
 
     /// Reloads recommendations from scratch and returns to the top of the feed.
@@ -357,6 +366,8 @@ struct FeedView: View {
                     .filter { !existingIDs.contains($0.item.id) }
                 print("Loaded \(newPages.count) more feed items")
                 flatPages.append(contentsOf: newPages)
+                // The next card may be one of the new items
+                prepareNearbyPreviews()
             } catch {
                 print("Failed to load more recommendations: \(error)")
             }
@@ -419,37 +430,18 @@ struct FeedView: View {
         PreviewPlayer.shared.removeAllItems()
     }
 
-    private func startPreviewQueue(previewUrlStrings: [String]) {
-        PreviewPlayer.shared.playQueue(urls: previewUrlStrings.compactMap { URL(string: $0) })
-    }
-
     private func startPreviewFor(item: MusicPersonalRecommendation.Item) async {
         do {
             print("previewing item: " + item.title)
             switch item {
-            case .album(let album):
+            case .album, .playlist:
                 ApplicationMusicPlayer.shared.stop()
-                let fullAlbum = try await album.with(.tracks)
+                // Usually already cached (or in flight) from prefetching nearby cards
+                let urls = try await PreviewCache.shared.playableURLs(for: item)
                 // The user may have moved on while tracks were loading
                 guard !Task.isCancelled else { return }
-                if let tracks = fullAlbum.tracks {
-                    let previewUrlStrings = tracks.compactMap {
-                        $0.previewAssets?.first?.url?.absoluteString
-                    }
-                    previewProgress = 0.0
-                    startPreviewQueue(previewUrlStrings: previewUrlStrings)
-                }
-            case .playlist(let playlist):
-                ApplicationMusicPlayer.shared.stop()
-                let fullPlaylist = try await playlist.with(.tracks)
-                guard !Task.isCancelled else { return }
-                if let tracks = fullPlaylist.tracks {
-                    let previewUrlStrings = tracks.compactMap {
-                        $0.previewAssets?.first?.url?.absoluteString
-                    }
-                    previewProgress = 0.0
-                    startPreviewQueue(previewUrlStrings: previewUrlStrings)
-                }
+                previewProgress = 0.0
+                PreviewPlayer.shared.playQueue(urls: urls)
             case .station(let station):
                 // Override preview progress
                 resetPreviewPlayer()
@@ -491,6 +483,7 @@ struct FeedView: View {
                 let result = try await request.response()
                 recommendationsBatch = result.recommendations
                 flatPages = flattenRecommendations(recommendations: result.recommendations)
+                prepareNearbyPreviews()
 
                 isLoading = false
                 isError = false
