@@ -32,6 +32,8 @@ struct WelcomeView: View {
     
     /// Opens a URL using the appropriate system service.
     @Environment(\.openURL) private var openURL
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     // MARK: - View
     
@@ -43,44 +45,67 @@ struct WelcomeView: View {
                           blur: 0.9)
                 .ignoresSafeArea()
                 .background(Color(cgColor: primaryColor))
-            VStack {
+            VStack(spacing: 0) {
+                Spacer()
+
+                // Hero symbol, gently animated
+                Image(systemName: "waveform")
+                    .font(.system(size: 88, weight: .medium))
+                    .symbolEffect(.variableColor.iterative.dimInactiveLayers, isActive: !reduceMotion)
+                    .foregroundStyle(.white)
+                    .shadow(radius: 8)
+                    .padding(.bottom, 32)
+                    .accessibilityHidden(true)
+
                 Text(LocalizedStringKey("title"))
-                    .foregroundColor(.primary)
-                    .font(.largeTitle.weight(.semibold))
+                    .font(.largeTitle.bold())
                     .shadow(radius: 2)
-                    .padding(.bottom, 1)
+                    .padding(.bottom, 12)
                 explanatoryText
-                    .foregroundColor(.primary)
                     .font(.body.weight(.medium))
                     .multilineTextAlignment(.center)
                     .shadow(radius: 1)
-                    .padding([.leading, .trailing], 32)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, 32)
                 if let secondaryExplanatoryText = self.secondaryExplanatoryText {
                     secondaryExplanatoryText
-                        .foregroundColor(.primary)
                         .font(.body.weight(.medium))
                         .multilineTextAlignment(.center)
                         .shadow(radius: 1)
-                        .padding([.leading, .trailing], 32)
+                        .padding(.horizontal, 32)
+                        .padding(.top, 12)
+                }
+
+                Spacer()
+
+                // Primary action pinned to the bottom, like the system's own onboarding screens
+                if musicAuthorizationStatus == .notDetermined || musicAuthorizationStatus == .denied {
+                    actionButton
+                        .padding(.horizontal, 24)
                         .padding(.bottom, 16)
                 }
-                if musicAuthorizationStatus == .notDetermined || musicAuthorizationStatus == .denied {
-                    Button(action: handleButtonPressed) {
-                        buttonText
-                            .font(.body.bold())
-                            .padding([.leading, .trailing], 10)
-                    }
-                    .padding(15)
-                    .background(Color(.white).cornerRadius(8))
-                    // Not the accent colour: this view is forced dark, where the accent is white
-                    .foregroundColor(.black)
-                }
             }
+            .foregroundStyle(.white)
             .colorScheme(.dark)
         }
     }
     
+    /// Continue / Open Settings, as a full-width white prominent glass button
+    private var actionButton: some View {
+        Button {
+            handleButtonPressed()
+        } label: {
+            buttonText
+                .font(.body.bold())
+                // Not the accent colour: this view is forced dark, where the accent is white
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(.white)
+        .controlSize(.large)
+    }
+
     private let primaryColor = CGColor(red: 255.0 / 255.0, green: 45.0 / 255.0, blue: 85.0 / 255.0, alpha: 1.0)
     
     private var backgroundColors: [Color] {
@@ -182,7 +207,17 @@ struct WelcomeView: View {
         static let shared = PresentationCoordinator()
         
         private init() {
-            let authorizationStatus = MusicAuthorization.currentStatus
+            var authorizationStatus = MusicAuthorization.currentStatus
+            #if DEBUG
+            // Debug-only: force the welcome screen for testing by launching with the argument
+            // `-DebugWelcomeStatus notDetermined` (Continue button) or `-DebugWelcomeStatus denied`
+            // (Open Settings). Launch arguments are readable through UserDefaults.
+            switch UserDefaults.standard.string(forKey: "DebugWelcomeStatus") {
+            case "notDetermined": authorizationStatus = .notDetermined
+            case "denied": authorizationStatus = .denied
+            default: break
+            }
+            #endif
             musicAuthorizationStatus = authorizationStatus
             isWelcomeViewPresented = (authorizationStatus != .authorized)
         }
