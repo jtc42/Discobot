@@ -36,7 +36,7 @@
             }
           ],
           "position" : {
-            "scale" : 0.28,
+            "scale" : 0.3,
             "translation-in-points" : [
               0,
               0
@@ -63,7 +63,7 @@
           "name" : "l3",
           "opacity" : 1,
           "position" : {
-            "scale" : 0.28,
+            "scale" : 0.3,
             "translation-in-points" : [
               0,
               0
