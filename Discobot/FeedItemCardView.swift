@@ -102,32 +102,37 @@ struct FeedItemCardView: View {
         return isPlaying && nowPlayingThisAlbum
     }
 
+    /// Apple Music URL for this item, if it has one
+    private var appleMusicURL: URL? {
+        switch item {
+        case .album(let album):
+            return album.url
+        case .playlist(let playlist):
+            return playlist.url
+        case .station(let station):
+            return station.url
+        @unknown default:
+            return nil
+        }
+    }
+
     /// A declaration of the Play/Pause button, and (if appropriate) the Join button, side by side.
     private var primaryButtons: some View {
         HStack {
-            // Open in Apple Music button
-            Button(action: {
-                switch item {
-                case .album(let album):
-                    if let url = album.url {
-                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            // Open in Apple Music button, hidden if the item has no URL so Play fills the width
+            if let url = appleMusicURL {
+                Button(action: {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }) {
+                    HStack {
+                        Image(systemName: "arrow.up.forward.app")
+                        Text("Open")
                     }
-                case .playlist(let playlist):
-                    if let url = playlist.url {
-                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                    }
-                case .station: break
-                @unknown default: break
+                    .frame(maxWidth: .infinity, maxHeight: 18)
+                    .padding(8)
                 }
-            }) {
-                HStack {
-                    Image(systemName: "arrow.up.forward.app")
-                    Text("Open")
-                }
-                .frame(maxWidth: .infinity, maxHeight: 18)
-                .padding(8)
+                .buttonStyle(.glass)
             }
-            .buttonStyle(.glass)
 
             // Play button
             Button(action: handlePlayButtonSelected) {
