@@ -20,13 +20,6 @@ struct ContentView: View {
                 stationsOn: $stationsOn
             )
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark", action: {
-                        albumsOn = true
-                        playlistsOn = true
-                        stationsOn = true
-                    })
-                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Albums", systemImage: "square.stack", action: {
                         albumsOn = !albumsOn

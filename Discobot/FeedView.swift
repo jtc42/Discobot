@@ -75,6 +75,10 @@ struct FeedView: View {
     // Padding between pages
     let itemPadding = 40.0
 
+    /// How far the soft scroll edge effect extends below the navigation bar,
+    /// used to keep the current card clear of it
+    private let edgeEffectClearance = 12.0
+
     // Item currently being previewed
     private var currentPreviewItem: MusicPersonalRecommendation.Item? {
         if filteredPages.isEmpty || currentIndex >= filteredPages.count {
@@ -121,7 +125,23 @@ struct FeedView: View {
                     }
                 }
             } else {
-                mainFeedView
+                // The pager isn't a scroll view, so host it in a non-scrolling ScrollView purely
+                // to get the system's soft scroll edge effect behind the navigation bar.
+                // The effect only shows once content has scrolled under the bar, so add a spacer
+                // above the feed and anchor to the bottom: the view rests slightly scrolled, with
+                // the spacer hidden under the bar and the feed exactly where it would otherwise be.
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: 20)
+                            mainFeedView
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                    }
+                    .defaultScrollAnchor(.bottom)
+                    .scrollDisabled(true)
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                }
             }
         }
         .toolbar {
@@ -171,7 +191,10 @@ struct FeedView: View {
     private var mainFeedView: some View {
         GeometryReader { geometry in
             PageViewReader { proxy in
-                VPageView(alignment: .top, pageHeight: geometry.size.height * 0.9, spacing: 24, index: $currentIndex) {
+                // Cards are inset from the top by edgeEffectClearance (to sit below the navigation
+                // bar's soft edge effect) and shortened by twice that, keeping each card centred so the
+                // previous and next cards peek out symmetrically
+                VPageView(alignment: .top, pageHeight: geometry.size.height * 0.9 - edgeEffectClearance * 2, spacing: 24, index: $currentIndex) {
                     /// See https://stackoverflow.com/questions/59295206/how-do-you-use-enumerated-with-foreach-in-swiftui
                     // Identify cards by page ID (not index) so views and artwork aren't reused
                     // for different items when the filters change
@@ -195,9 +218,13 @@ struct FeedView: View {
                                 proxy.moveTo(index)
                             }
                         }
+                        // Previous cards sit under the navigation bar, so don't let taps there
+                        // (including on their Open/Play buttons) reach them
+                        .allowsHitTesting(index >= currentIndex)
                     }
                 }
                 .padding(.horizontal, 12)
+                .padding(.top, edgeEffectClearance)
                 // When filter selections change
                 .onChange(of: [albumsOn, playlistsOn, stationsOn]) {
                     print("Selection changed")
