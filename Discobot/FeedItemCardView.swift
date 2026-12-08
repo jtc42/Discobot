@@ -8,7 +8,6 @@
 import AVFoundation
 import FluidGradient
 import MusicKit
-import SkeletonUI
 import SwiftUI
 
 let cardCornerRadius = 30.0
@@ -385,9 +384,11 @@ struct FeedItemCardView: View {
                                 Text(item.title)
                                     .font(Font.system(.headline))
                                     .lineLimit(2)
-                                Text(item.subtitle)
-                                    .font(.system(.subheadline))
-                                    .lineLimit(2)
+                                if let subtitle = item.subtitle {
+                                    Text(subtitle)
+                                        .font(.system(.subheadline))
+                                        .lineLimit(2)
+                                }
                             }
                             // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
                             // and large text sizes may shrink slightly to fit the fixed-height card

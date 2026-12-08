@@ -83,33 +83,28 @@ struct FeedView: View {
     var body: some View {
         VStack {
             if isLoading || musicAuthorizationStatus == nil {
-                ProgressView().progressViewStyle(CircularProgressViewStyle())
+                GeometryReader { geometry in
+                    FeedPlaceholderView(
+                        cardHeight: cardHeight(forAvailableHeight: geometry.size.height),
+                        cardSpacing: cardSpacing,
+                        topInset: edgeEffectClearance
+                    )
+                }
             } else if isError {
-                VStack(spacing: 15.0) {
-                    VStack(spacing: 10.0) {
-                        if let errorDescription = musicTokenRequestError?.errorDescription {
-                            Text(errorDescription).bold()
-                        } else {
-                            Text(LocalizedStringKey("musicTokenRequestError")).bold()
-                            if let message = musicTokenRequestError?.description ?? errorMessage {
-                                Text(message)
-                            }
-                        }
-                        if let errorReason = musicTokenRequestError?.failureReason {
-                            Text(errorReason)
-                        }
-                        if let recoverySuggestion = musicTokenRequestError?.recoverySuggestion {
-                            Text(recoverySuggestion)
-                        }
-                    }.font(.body).multilineTextAlignment(.center).padding(.horizontal, 26)
-
-                    Button(action: {
+                ContentUnavailableView {
+                    Label(
+                        musicTokenRequestError?.errorDescription ?? "Couldn't Load Recommendations",
+                        systemImage: "exclamationmark.icloud"
+                    )
+                } description: {
+                    Text(errorDetails)
+                } actions: {
+                    Button("Try Again") {
                         Task {
                             await fetchMusic()
                         }
-                    }) {
-                        Text("Try again").font(.body)
                     }
+                    .buttonStyle(.glassProminent)
                 }
             } else {
                 mainFeedView
@@ -160,10 +155,7 @@ struct FeedView: View {
 
     private var mainFeedView: some View {
         GeometryReader { geometry in
-            // Cards are inset from the top by edgeEffectClearance (to sit below the navigation
-            // bar's soft edge effect) and shortened by twice that, keeping each card centred so the
-            // previous and next cards peek out symmetrically
-            let cardHeight = geometry.size.height * 0.9 - edgeEffectClearance * 2
+            let cardHeight = cardHeight(forAvailableHeight: geometry.size.height)
             let pageStride = cardHeight + cardSpacing
             let pages = filteredPages
 
@@ -319,6 +311,24 @@ struct FeedView: View {
             playback.count = knownCount
         }
         return playback
+    }
+
+    /// Cards are inset from the top by edgeEffectClearance (to sit below the navigation bar's soft
+    /// edge effect) and shortened by twice that, keeping each card centred so the previous and next
+    /// cards peek out symmetrically. Shared by the feed and its loading placeholder.
+    private func cardHeight(forAvailableHeight height: CGFloat) -> CGFloat {
+        height * 0.9 - edgeEffectClearance * 2
+    }
+
+    /// Explanation and suggested fix for the current error
+    private var errorDetails: String {
+        let parts = [
+            musicTokenRequestError?.failureReason,
+            musicTokenRequestError?.recoverySuggestion,
+            musicTokenRequestError == nil ? errorMessage : nil,
+        ]
+        let details = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return details.isEmpty ? "Something went wrong while loading your Apple Music recommendations." : details
     }
 
     // MARK: - Scrolling

@@ -20,6 +20,7 @@
 		5DA37A8F30C8B16200B02AA3 /* PreviewChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A8E30C8B16200B02AA3 /* PreviewChannel.swift */; };
 		5DA37A9130C8B18D00B02AA3 /* PreviewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9030C8B18D00B02AA3 /* PreviewController.swift */; };
 		5DA37A9730C8BA3600B02AA3 /* TrackProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9630C8BA3600B02AA3 /* TrackProgressView.swift */; };
+		5DA37A9930C8BDA600B02AA3 /* FeedPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9830C8BDA600B02AA3 /* FeedPlaceholderView.swift */; };
 		5DCDE0DF29BCF3AA00AA3287 /* DiscobotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */; };
 		5DCDE0E129BCF3AA00AA3287 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */; };
 		5DCDE0E329BCF3AB00AA3287 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E229BCF3AB00AA3287 /* Assets.xcassets */; };
@@ -40,7 +41,8 @@
 		5DA37A8C30C8AEF100B02AA3 /* PreviewCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewCache.swift; sourceTree = "<group>"; };
 		5DA37A8E30C8B16200B02AA3 /* PreviewChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewChannel.swift; sourceTree = "<group>"; };
 		5DA37A9030C8B18D00B02AA3 /* PreviewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewController.swift; sourceTree = "<group>"; };
-		5DA37A9630C8BA3600B02AA3 /* TrackProgressView.swift */ = {isa = PBXFileReference; path = TrackProgressView.swift; sourceTree = "<group>"; };
+		5DA37A9630C8BA3600B02AA3 /* TrackProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackProgressView.swift; sourceTree = "<group>"; };
+		5DA37A9830C8BDA600B02AA3 /* FeedPlaceholderView.swift */ = {isa = PBXFileReference; path = FeedPlaceholderView.swift; sourceTree = "<group>"; };
 		5DCDE0DB29BCF3AA00AA3287 /* Discobot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Discobot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscobotApp.swift; sourceTree = "<group>"; };
 		5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				5DA37A8E30C8B16200B02AA3 /* PreviewChannel.swift */,
 				5DA37A9030C8B18D00B02AA3 /* PreviewController.swift */,
 				5DA37A9630C8BA3600B02AA3 /* TrackProgressView.swift */,
+				5DA37A9830C8BDA600B02AA3 /* FeedPlaceholderView.swift */,
 			);
 			path = Discobot;
 			sourceTree = "<group>";
@@ -211,6 +214,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5DA37A9930C8BDA600B02AA3 /* FeedPlaceholderView.swift in Sources */,
 				5D92623929C76F4F00C9DD2C /* UIColor+ShiftHSB.swift in Sources */,
 				5D92622B29C74C9B00C9DD2C /* WelcomeView.swift in Sources */,
 				5D92622929C71DF900C9DD2C /* FeedItemCardView.swift in Sources */,
