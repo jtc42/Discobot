@@ -54,6 +54,8 @@ struct FeedView: View {
     @State private var previewTask: Task<Void, Never>?
     /// Token for the preview player's periodic time observer
     @State private var timeObserver: Any?
+    /// Incremented when the preview queue finishes, to trigger moving to the next page
+    @State private var queueFinishedCount = 0
 
     /// The MusicKit player to use for full system Apple Music playback.
     private let systemPlayer = SystemMusicPlayer.shared
@@ -202,6 +204,37 @@ struct FeedView: View {
                 .onChange(of: currentIndex) {
                     print("onChange of currentIndex")
                     onIndexChange()
+                }
+                .onAppear {
+                    // When the current item's previews have all played, move on to the next card
+                    // (which then starts previewing via onIndexChange)
+                    // The proxy captured here isn't connected to the page view yet, so just
+                    // signal via state and do the move in onChange below with the current proxy
+                    PreviewPlayer.shared.onQueueFinished = {
+                        queueFinishedCount += 1
+                    }
+                }
+                .onChange(of: queueFinishedCount) {
+                    guard !previewMuted else { return }
+                    let finishedIndex = currentIndex
+                    let nextIndex = finishedIndex + 1
+                    guard nextIndex < filteredPages.count else {
+                        // Last card: loop its previews
+                        print("Preview queue finished on last card, replaying")
+                        PreviewPlayer.shared.replay()
+                        return
+                    }
+                    print("Preview queue finished, advancing to page \(nextIndex)")
+                    withAnimation {
+                        proxy.moveTo(nextIndex)
+                    }
+                    // Fallback: if the page didn't change, loop the current previews instead
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        if currentIndex == finishedIndex && !previewMuted {
+                            print("Page didn't advance, replaying")
+                            PreviewPlayer.shared.replay()
+                        }
+                    }
                 }
                 // When preview mute changes
                 .onChange(of: previewMuted) {

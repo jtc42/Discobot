@@ -23,6 +23,15 @@ final class PreviewPlayer {
     /// so the UI can reflect that previews are no longer playing.
     var onPlaybackStoppedExternally: (() -> Void)?
 
+    /// Called on the main queue when the queue runs out while playing (last preview ended,
+    /// or skipped/failed past the last item).
+    var onQueueFinished: (() -> Void)?
+    /// Observer for items that finish playing, used to detect the end of the queue
+    private var endObserver: NSObjectProtocol?
+    /// URLs and final item of the current queue, used to detect its end and to replay it
+    private var queuedURLs: [URL] = []
+    private weak var lastQueuedItem: AVPlayerItem?
+
     private init() {
         // The default (.soloAmbient) category is silenced by the ring/silent switch,
         // which makes previews appear broken on muted devices.
@@ -52,11 +61,23 @@ final class PreviewPlayer {
         ) { [weak self] notification in
             self?.handleRouteChange(notification)
         }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self, let item = notification.object as? AVPlayerItem,
+                  item === self.lastQueuedItem
+            else { return }
+            self.queueFinished()
+        }
     }
 
     /// Replaces the queue with previews for `urls` and starts playing.
     func playQueue(urls: [URL]) {
         removeAllItems()
+        queuedURLs = urls
         for url in urls {
             let item = AVPlayerItem(url: url)
             // Items can fail to load (bad URL, network error) before or after becoming current
@@ -67,8 +88,23 @@ final class PreviewPlayer {
                 }
             })
             player.insert(item, after: nil)
+            lastQueuedItem = item
         }
         play()
+    }
+
+    /// Restarts the current queue from the first preview.
+    func replay() {
+        playQueue(urls: queuedURLs)
+    }
+
+    /// Skips to the next preview, finishing the queue if this is the last one.
+    func skipToNext() {
+        if player.currentItem == nil || player.currentItem === lastQueuedItem {
+            queueFinished()
+        } else {
+            player.advanceToNextItem()
+        }
     }
 
     func play() {
@@ -84,6 +120,8 @@ final class PreviewPlayer {
     func removeAllItems() {
         wantsPlayback = false
         statusObservations.removeAll()
+        queuedURLs = []
+        lastQueuedItem = nil
         player.removeAllItems()
     }
 
@@ -127,18 +165,31 @@ final class PreviewPlayer {
         onPlaybackStoppedExternally?()
     }
 
+    private func queueFinished() {
+        print("Preview queue finished")
+        // Only advance if previews are actually meant to be playing (not muted/paused)
+        guard wantsPlayback else { return }
+        onQueueFinished?()
+    }
+
     /// Removes a failed item so one bad preview doesn't stall the rest of the queue.
     private func skip(failedItem item: AVPlayerItem) {
         print("Skipping preview that failed to play: \(item.error?.localizedDescription ?? "unknown error")")
         if player.currentItem === item {
-            player.advanceToNextItem()
-            // A failure stops the player, so resume if we were meant to be playing
-            if wantsPlayback {
-                player.play()
+            if item === lastQueuedItem {
+                // Nothing left to skip to
+                queueFinished()
+            } else {
+                player.advanceToNextItem()
+                // A failure stops the player, so resume if we were meant to be playing
+                if wantsPlayback {
+                    player.play()
+                }
             }
         } else if player.items().contains(item) {
             // Failed while preloading further down the queue
             player.remove(item)
+            lastQueuedItem = player.items().last
         }
     }
 }

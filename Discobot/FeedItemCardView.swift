@@ -261,7 +261,7 @@ struct FeedItemCardView: View {
                                     .contentShape(Rectangle())
                                     // Skip to next preview on tap
                                     .onTapGesture {
-                                        PreviewPlayer.shared.player.advanceToNextItem()
+                                        PreviewPlayer.shared.skipToNext()
                                     }
                             }
 
