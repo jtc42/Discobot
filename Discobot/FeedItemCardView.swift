@@ -18,8 +18,6 @@ struct FeedItemCardView: View {
     // MARK: - Environment
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.displayScale) var displayScale
-
     // MARK: - Initialisation
 
     /// Album object for this view instance
@@ -205,23 +203,19 @@ struct FeedItemCardView: View {
             // Height of VStack is determined by it's children, and the height of the children
             // are in turn determined by the available height set by the frame of this view (measured by GeometryReader)
             VStack(alignment: .leading, spacing: 0.0) {
-                // Get art size from the parent geometry multiplied by display scale.
-                // (`UIScreen()` creates a detached screen with scale 1, giving low-res artwork.)
-                let artSize = geometry.size.width * displayScale
                 // Only render stuff inside the card if it's nearby
                 if isNearby {
-                    AsyncImage(
-                        url: item.artwork?.url(width: Int(artSize), height: Int(artSize)),
-                        content: { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        },
-                        placeholder: {
-                            Rectangle()
-                                .fill(cardColour)
-                                .frame(width: geometry.size.width, height: geometry.size.width)
+                    // Use MusicKit's ArtworkImage rather than AsyncImage: some artwork (e.g. personal
+                    // mixes like "Get Up Mix") uses URLs only MusicKit can load. It also handles
+                    // display scale and shows the artwork's background colour while loading.
+                    Group {
+                        if let artwork = item.artwork {
+                            ArtworkImage(artwork, width: geometry.size.width, height: geometry.size.width)
+                        } else {
+                            Rectangle().fill(cardColour)
                         }
-                    )
-                    .frame(width: geometry.size.width)
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.width)
                     .background(cardColour)
                     .overlay(alignment: .topTrailing) {
                         Button(action: {
