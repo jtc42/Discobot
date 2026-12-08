@@ -49,6 +49,10 @@ struct FeedItemCardView: View {
     /// which receives the live value, re-renders as playback progresses.
     let trackProgress: TrackProgress
 
+    /// Move the feed to the next or previous card (used by VoiceOver actions)
+    var onNextCard: () -> Void = {}
+    var onPreviousCard: () -> Void = {}
+
     // MARK: - Colours, UI etc
 
     private var cardCgColor: CGColor {
@@ -103,6 +107,24 @@ struct FeedItemCardView: View {
         return playerState.playbackStatus == .playing
     }
 
+    /// Display name for the kind of item
+    private var itemTypeName: String {
+        switch item {
+        case .album: return "Album"
+        case .playlist: return "Playlist"
+        case .station: return "Station"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    /// Everything the card says about the item, read by VoiceOver as one element
+    private var accessibilitySummary: String {
+        [item.title, item.subtitle, itemTypeName, recommendationTitle, recommendationReason]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
     /// `true` when this card's preview is the one currently audible
     private var isPreviewAudible: Bool {
         !previewMuted && pageIndex == currentIndex
@@ -144,7 +166,7 @@ struct FeedItemCardView: View {
                         Image(systemName: "arrow.up.forward.app")
                         Text("Open")
                     }
-                    .frame(maxWidth: .infinity, maxHeight: 18)
+                    .frame(maxWidth: .infinity, minHeight: 18)
                     .padding(8)
                 }
                 .buttonStyle(.glass)
@@ -160,7 +182,7 @@ struct FeedItemCardView: View {
                         .contentTransition(.symbolEffect(.replace))
                     Text(isPlayingThisAlbum ? "Pause" : "Play")
                 }
-                .frame(maxWidth: .infinity, maxHeight: 18)
+                .frame(maxWidth: .infinity, minHeight: 18)
                 .padding(8)
                 // The artwork's text and background colours are chosen to contrast, so inverting
                 // them gives a prominent button that always matches its card
@@ -293,6 +315,8 @@ struct FeedItemCardView: View {
                     }
                     .frame(width: geometry.size.width, height: geometry.size.width)
                     .background(cardColour)
+                    // Decorative for VoiceOver: the card's text already names the item
+                    .accessibilityHidden(true)
                     .overlay(alignment: .topTrailing) {
                         Button(action: {
                             muteTapCount += 1
@@ -323,7 +347,9 @@ struct FeedItemCardView: View {
                             FluidGradient(blobs: self.backgroundGradientColors,
                                           // Faster animation if this card is active and the preview is unmuted
                                           speed: currentIndex == pageIndex && !previewMuted ? 0.4 : 0.1,
-                                          blur: 0.85).ignoresSafeArea()
+                                          blur: 0.85)
+                                .ignoresSafeArea()
+                                .accessibilityHidden(true)
                         }
 
                         VStack(alignment: .leading, spacing: 16.0) {
@@ -347,21 +373,12 @@ struct FeedItemCardView: View {
 
                                 Spacer()
 
-                                VStack {
-                                    switch item {
-                                    case .album:
-                                        Text("Album")
-                                    case .playlist:
-                                        Text("Playlist")
-                                    case .station:
-                                        Text("Station")
-                                    @unknown default:
-                                        Text("Unknown")
-                                    }
-                                }
-                                .font(Font.system(.caption).bold())
-                                .foregroundColor(self.secondaryTextColor)
+                                Text(itemTypeName)
+                                    .font(Font.system(.caption).bold())
+                                    .foregroundColor(self.secondaryTextColor)
                             }
+                            // Read as part of the item summary below
+                            .accessibilityHidden(true)
 
                             // Item info
                             VStack(alignment: .leading, spacing: 8.0) {
@@ -372,9 +389,16 @@ struct FeedItemCardView: View {
                                     .font(.system(.subheadline))
                                     .lineLimit(2)
                             }
-                            // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation)
+                            // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
+                            // and large text sizes may shrink slightly to fit the fixed-height card
+                            .minimumScaleFactor(0.8)
                             .foregroundColor(self.primaryTextColor)
                             .padding(.top, 8.0)
+                            // One VoiceOver element for the whole card's description, with card navigation
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(accessibilitySummary)
+                            .accessibilityAction(named: "Next card", onNextCard)
+                            .accessibilityAction(named: "Previous card", onPreviousCard)
 
                             // Push all remaining content to the bottom of the available space
                             Spacer()
@@ -401,5 +425,7 @@ struct FeedItemCardView: View {
             }
             .shadow(radius: 16.0)
         }
+        // Cards have a fixed height, so cap text at the first accessibility size to keep content fitting
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }

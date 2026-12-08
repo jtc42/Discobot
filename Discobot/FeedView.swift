@@ -180,7 +180,9 @@ struct FeedView: View {
                             nowPlayingID: $nowPlayingID,
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
-                            trackProgress: trackProgress(for: page, at: index)
+                            trackProgress: trackProgress(for: page, at: index),
+                            onNextCard: { scrollToCard(at: index + 1, in: pages) },
+                            onPreviousCard: { scrollToCard(at: index - 1, in: pages) }
                         )
                         .frame(height: cardHeight)
                         .onTapGesture {
@@ -320,6 +322,14 @@ struct FeedView: View {
     }
 
     // MARK: - Scrolling
+
+    /// Scrolls to the card at `index`, if there is one.
+    private func scrollToCard(at index: Int, in pages: [FeedPage]) {
+        guard pages.indices.contains(index) else { return }
+        withAnimation {
+            scrollPosition.scrollTo(id: pages[index].id, anchor: .top)
+        }
+    }
 
     /// Fractional page index of the feed's scroll position (e.g. 2.5 is halfway between cards 2 and 3).
     private func pagePosition(of scrollGeometry: ScrollGeometry, pageStride: CGFloat) -> Double {
