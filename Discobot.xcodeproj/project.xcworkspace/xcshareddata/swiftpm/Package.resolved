@@ -1,5 +1,5 @@
 {
-  "originHash" : "669e4b2c7ad9eac1a28025a7ff407fadfac1dcccab39bce5b1fa4a0d9d4ffc33",
+  "originHash" : "f680e7c2864fe6f6eae095d94b84aa75e8c623254666237214036e9aa9d68073",
   "pins" : [
     {
       "identity" : "fluidgradient",
@@ -26,15 +26,6 @@
       "state" : {
         "revision" : "cef5b3f6f11781dd4591bdd1dd0a3d22bd609334",
         "version" : "1.11.0"
-      }
-    },
-    {
-      "identity" : "swiftuipageview",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/jtc42/SwiftUIPageView",
-      "state" : {
-        "branch" : "main",
-        "revision" : "770e9896ba078f10202c847ad6b13971acb24c16"
       }
     }
   ],

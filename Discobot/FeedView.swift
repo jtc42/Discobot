@@ -7,10 +7,8 @@
 // TODO: Support landscape layout
 // TODO: Support iPad
 
-import AVFoundation
 import MusicKit
 import SwiftUI
-import SwiftUIPageView
 
 struct FeedPage: Identifiable, Hashable {
     var id = UUID()
@@ -40,17 +38,15 @@ struct FeedView: View {
     /// ID of the item currently playing in the system player.
     /// Tracked by ID rather than page index so it survives filter changes.
     @State var nowPlayingID: MusicItemID? = nil
-    /// Page index of the item currently in view
+    /// Page index of the card the feed has settled on
     @State var currentIndex: Int = 0
 
     @State var previewMuted: Bool = true
-    @State var previewProgress: Float = 0
 
-    /// In-flight task loading/starting a preview. Cancelled whenever a newer preview is requested,
-    /// so a slow track fetch for a previous page can't start playing over the current one.
-    @State private var previewTask: Task<Void, Never>?
-    /// Token for the preview player's periodic time observer
-    @State private var timeObserver: Any?
+    /// Coordinates preview audio for the feed
+    @State private var previews = PreviewController()
+    /// Used to scroll the feed programmatically (tapping a card, auto-advance, filter changes)
+    @State private var scrollPosition = ScrollPosition(idType: FeedPage.ID.self)
     /// Incremented when the preview queue finishes, to trigger moving to the next page
     @State private var queueFinishedCount = 0
 
@@ -61,32 +57,15 @@ struct FeedView: View {
     /// How close to the end of the feed (in pages) to start loading more
     private let loadMoreThreshold = 5
 
-    /// The MusicKit player to use for full system Apple Music playback.
-    private let systemPlayer = SystemMusicPlayer.shared
-
-    /// The MusicKit player to use for application-specific Apple Music playback.
-    private let applicationPlayer = ApplicationMusicPlayer.shared
-
     // Track if the user has changed page yet (used to auto-unmute)
     @State var firstPageMove: Bool = true
 
-    // Padding between pages
-    let itemPadding = 40.0
+    /// Space between cards
+    private let cardSpacing = 24.0
 
     /// How far the soft scroll edge effect extends below the navigation bar,
     /// used to keep the current card clear of it
     private let edgeEffectClearance = 12.0
-
-    // Item currently being previewed
-    private var currentPreviewItem: MusicPersonalRecommendation.Item? {
-        if filteredPages.isEmpty || currentIndex >= filteredPages.count {
-            return nil
-        }
-        return filteredPages[currentIndex].item
-    }
-
-    // Item previously previewed
-    @State var previousPreviewItem: MusicPersonalRecommendation.Item?
 
     /// The color scheme of the environment.
     @Environment(\.colorScheme) var colorScheme
@@ -123,23 +102,7 @@ struct FeedView: View {
                     }
                 }
             } else {
-                // The pager isn't a scroll view, so host it in a non-scrolling ScrollView purely
-                // to get the system's soft scroll edge effect behind the navigation bar.
-                // The effect only shows once content has scrolled under the bar, so add a spacer
-                // above the feed and anchor to the bottom: the view rests slightly scrolled, with
-                // the spacer hidden under the bar and the feed exactly where it would otherwise be.
-                GeometryReader { geometry in
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Color.clear.frame(height: 20)
-                            mainFeedView
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                        }
-                    }
-                    .defaultScrollAnchor(.bottom)
-                    .scrollDisabled(true)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
-                }
+                mainFeedView
             }
         }
         .toolbar {
@@ -158,9 +121,6 @@ struct FeedView: View {
             if musicAuthorizationStatus == .authorized {
                 Task {
                     await fetchMusic()
-                    if !previewMuted {
-                        resumeOrStartPreview()
-                    }
                 }
             }
         })
@@ -188,15 +148,18 @@ struct FeedView: View {
 
     private var mainFeedView: some View {
         GeometryReader { geometry in
-            PageViewReader { proxy in
-                // Cards are inset from the top by edgeEffectClearance (to sit below the navigation
-                // bar's soft edge effect) and shortened by twice that, keeping each card centred so the
-                // previous and next cards peek out symmetrically
-                VPageView(alignment: .top, pageHeight: geometry.size.height * 0.9 - edgeEffectClearance * 2, spacing: 24, index: $currentIndex) {
-                    /// See https://stackoverflow.com/questions/59295206/how-do-you-use-enumerated-with-foreach-in-swiftui
+            // Cards are inset from the top by edgeEffectClearance (to sit below the navigation
+            // bar's soft edge effect) and shortened by twice that, keeping each card centred so the
+            // previous and next cards peek out symmetrically
+            let cardHeight = geometry.size.height * 0.9 - edgeEffectClearance * 2
+            let pageStride = cardHeight + cardSpacing
+            let pages = filteredPages
+
+            ScrollView {
+                LazyVStack(spacing: cardSpacing) {
                     // Identify cards by page ID (not index) so views and artwork aren't reused
                     // for different items when the filters change
-                    ForEach(Array(filteredPages.enumerated()), id: \.element.id) { index, page in
+                    ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                         FeedItemCardView(
                             item: page.item,
                             pageIndex: index,
@@ -208,14 +171,15 @@ struct FeedView: View {
                             // Only the card whose item is being previewed gets live progress. Other cards
                             // get a constant so they don't re-render on every tick, and a newly current card
                             // doesn't briefly show the previous card's progress before its preview starts.
-                            previewProgress: index == currentIndex && page.item == previousPreviewItem ? previewProgress : 0
+                            previewProgress: index == currentIndex && page.item == previews.currentItem ? previews.progress : 0
                         )
+                        .frame(height: cardHeight)
                         .onTapGesture {
                             // Tapping before first page change will unmute
                             initiatePreviews()
                             // Tapping will move to the tapped page
                             withAnimation {
-                                proxy.moveTo(index)
+                                scrollPosition.scrollTo(id: page.id, anchor: .top)
                             }
                         }
                         // Previous cards sit under the navigation bar, so don't let taps there
@@ -223,125 +187,170 @@ struct FeedView: View {
                         .allowsHitTesting(index >= currentIndex)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, edgeEffectClearance)
-                // When filter selections change
-                .onChange(of: [albumsOn, playlistsOn, stationsOn]) {
-                    print("Selection changed")
-                    // Empty filter is a full filter
-                    if !(albumsOn || playlistsOn || stationsOn) {
-                        albumsOn = true
-                        playlistsOn = true
-                        stationsOn = true
-                    }
-
-                    // Scroll to top if not already there
-                    if currentIndex != 0 {
-                        proxy.moveTo(0)
-                    } else {
-                        // Manually trigger a change in preview item
-                        onIndexChange()
-                    }
+                .scrollTargetLayout()
+            }
+            .scrollPosition($scrollPosition, anchor: .top)
+            // Snap to exactly one card per swipe, however hard the flick, like a paged feed
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, 12, for: .scrollContent)
+            .contentMargins(.top, edgeEffectClearance, for: .scrollContent)
+            // Room below the last card so it can still settle at the top
+            .contentMargins(.bottom, geometry.size.height - cardHeight - edgeEffectClearance, for: .scrollContent)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            // Crossfade previews continuously as the feed moves, including while it settles
+            .onScrollGeometryChange(for: Double.self) { scrollGeometry in
+                pagePosition(of: scrollGeometry, pageStride: pageStride)
+            } action: { _, position in
+                crossfade(at: position)
+            }
+            // Only change the current card once scrolling has come to rest
+            .onScrollPhaseChange { _, phase, context in
+                guard phase == .idle else { return }
+                settle(at: pagePosition(of: context.geometry, pageStride: pageStride))
+            }
+            // When filter selections change
+            .onChange(of: [albumsOn, playlistsOn, stationsOn]) {
+                print("Selection changed")
+                // Empty filter is a full filter
+                if !(albumsOn || playlistsOn || stationsOn) {
+                    albumsOn = true
+                    playlistsOn = true
+                    stationsOn = true
                 }
-                // When page changes
-                .onChange(of: currentIndex) {
-                    print("onChange of currentIndex")
+
+                // Scroll to top if not already there. This jump isn't animated, so it doesn't go
+                // through the scroll phases that normally settle the index; set it directly.
+                scrollPosition.scrollTo(edge: .top)
+                if currentIndex != 0 {
+                    currentIndex = 0
+                } else {
+                    // Manually trigger a change in preview item
                     onIndexChange()
                 }
-                .onAppear {
-                    // When the current item's previews have all played, move on to the next card
-                    // (which then starts previewing via onIndexChange)
-                    // The proxy captured here isn't connected to the page view yet, so just
-                    // signal via state and do the move in onChange below with the current proxy
-                    PreviewPlayer.shared.onQueueFinished = {
-                        queueFinishedCount += 1
+            }
+            // When page changes
+            .onChange(of: currentIndex) {
+                print("onChange of currentIndex")
+                onIndexChange()
+            }
+            .onChange(of: queueFinishedCount) {
+                // When the current item's previews have all played, move on to the next card
+                // (which then starts previewing via onIndexChange)
+                guard !previewMuted else { return }
+                let finishedIndex = currentIndex
+                let nextIndex = finishedIndex + 1
+                guard nextIndex < pages.count else {
+                    // Last card: loop its previews
+                    print("Preview queue finished on last card, replaying")
+                    previews.replay()
+                    return
+                }
+                print("Preview queue finished, advancing to page \(nextIndex)")
+                withAnimation {
+                    scrollPosition.scrollTo(id: pages[nextIndex].id, anchor: .top)
+                }
+                // Fallback: if the page didn't change, loop the current previews instead
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    if currentIndex == finishedIndex && !previewMuted {
+                        print("Page didn't advance, replaying")
+                        previews.replay()
                     }
                 }
-                .onChange(of: queueFinishedCount) {
-                    guard !previewMuted else { return }
-                    let finishedIndex = currentIndex
-                    let nextIndex = finishedIndex + 1
-                    guard nextIndex < filteredPages.count else {
-                        // Last card: loop its previews
-                        print("Preview queue finished on last card, replaying")
-                        PreviewPlayer.shared.replay()
-                        return
-                    }
-                    print("Preview queue finished, advancing to page \(nextIndex)")
-                    withAnimation {
-                        proxy.moveTo(nextIndex)
-                    }
-                    // Fallback: if the page didn't change, loop the current previews instead
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                        if currentIndex == finishedIndex && !previewMuted {
-                            print("Page didn't advance, replaying")
-                            PreviewPlayer.shared.replay()
-                        }
-                    }
+            }
+            // When preview mute changes
+            .onChange(of: previewMuted) {
+                previews.setEnabled(!previewMuted)
+            }
+            .onAppear {
+                previews.onQueueFinished = {
+                    queueFinishedCount += 1
                 }
-                // When preview mute changes
-                .onChange(of: previewMuted) {
-                    PreviewPlayer.shared.player.isMuted = previewMuted
-                    if previewMuted {
-                        stopPreviews()
-                    } else {
-                        resumeOrStartPreview()
-                    }
-                }
-            }.onAppear {
                 // Keep the mute button in sync if the system stops previews (calls, headphones unplugged)
-                PreviewPlayer.shared.onPlaybackStoppedExternally = {
+                previews.onStoppedExternally = {
                     previewMuted = true
-                }
-                // Only register once; this view is torn down and recreated on reload/retry
-                guard timeObserver == nil else { return }
-                timeObserver = PreviewPlayer.shared.player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { time in
-                    guard let item = PreviewPlayer.shared.player.currentItem else {
-                        return
-                    }
-                    // Duration is indefinite (NaN) until the item has loaded
-                    let duration = item.duration.seconds
-                    guard duration.isFinite, duration > 0 else { return }
-                    self.previewProgress = min(Float(time.seconds / duration), 1.0)
-                }
-            }.onDisappear {
-                if let timeObserver {
-                    PreviewPlayer.shared.player.removeTimeObserver(timeObserver)
-                    self.timeObserver = nil
                 }
             }
         }
     }
 
+    // MARK: - Scrolling
+
+    /// Fractional page index of the feed's scroll position (e.g. 2.5 is halfway between cards 2 and 3).
+    private func pagePosition(of scrollGeometry: ScrollGeometry, pageStride: CGFloat) -> Double {
+        // contentInsets includes the navigation bar and content margins, so this is 0 at the first card
+        Double((scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top) / pageStride)
+    }
+
+    /// Crossfades preview audio between the cards either side of a scroll position.
+    private func crossfade(at position: Double) {
+        let pages = filteredPages
+        guard !pages.isEmpty else { return }
+        // Ignore rubber-banding past either end
+        let position = min(max(position, 0), Double(pages.count - 1))
+        let lowerIndex = Int(position.rounded(.down))
+        let upperIndex = lowerIndex + 1
+        previews.crossfade(
+            lower: pages[lowerIndex].item,
+            upper: upperIndex < pages.count ? pages[upperIndex].item : nil,
+            fraction: position - Double(lowerIndex)
+        )
+    }
+
+    /// Updates the current card once the feed has come to rest.
+    private func settle(at position: Double) {
+        let pages = filteredPages
+        guard !pages.isEmpty else { return }
+        let index = min(max(Int(position.rounded()), 0), pages.count - 1)
+        if index != currentIndex {
+            currentIndex = index
+        } else {
+            // Back where we started (e.g. a cancelled swipe), so restore the mix exactly
+            crossfade(at: Double(index))
+        }
+    }
+
+    // MARK: - Previews
+
     private func onIndexChange() {
         print("Current index changed")
         // If it's the first time the user has changed page, unmute
         initiatePreviews()
-        prepareNearbyPreviews()
-        if !previewMuted {
-            resumeOrStartPreview()
-        }
+        focusPreviews()
         loadMoreIfNeeded()
     }
 
-    /// Prefetches previews for the current card and its neighbours, so moving between them is quick.
-    private func prepareNearbyPreviews() {
+    /// Focuses previews on the current card, prefetching and preloading its neighbours so moving
+    /// between them (and crossfading) is quick.
+    private func focusPreviews() {
         let pages = filteredPages
-        guard !pages.isEmpty else { return }
-        let nearby = max(currentIndex - 1, 0)...min(currentIndex + 1, pages.count - 1)
-        PreviewCache.shared.prepare(pages[nearby].map(\.item))
+        guard pages.indices.contains(currentIndex) else {
+            previews.focus(on: nil, neighbours: [])
+            return
+        }
+        let current = pages[currentIndex].item
+        let nearby = pages[max(currentIndex - 1, 0)...min(currentIndex + 1, pages.count - 1)].map(\.item)
+        PreviewCache.shared.prepare(nearby)
+        previews.focus(on: current, neighbours: nearby.filter { $0.id != current.id })
     }
+
+    private func initiatePreviews() {
+        if firstPageMove {
+            firstPageMove = false
+            previewMuted = false
+        }
+    }
+
+    // MARK: - Loading
 
     /// Reloads recommendations from scratch and returns to the top of the feed.
     private func refresh() async {
-        stopPreviews()
-        PreviewPlayer.shared.removeAllItems()
-        previousPreviewItem = nil
+        // Swap to the loading view first, so resetting the index doesn't start previewing the old feed
+        isLoading = true
+        previews.reset()
         currentIndex = 0
+        scrollPosition = ScrollPosition(idType: FeedPage.ID.self)
         await fetchMusic()
-        if !previewMuted {
-            resumeOrStartPreview()
-        }
     }
 
     /// Appends the next batch of recommendations when nearing the end of the feed.
@@ -367,101 +376,9 @@ struct FeedView: View {
                 print("Loaded \(newPages.count) more feed items")
                 flatPages.append(contentsOf: newPages)
                 // The next card may be one of the new items
-                prepareNearbyPreviews()
+                focusPreviews()
             } catch {
                 print("Failed to load more recommendations: \(error)")
-            }
-        }
-    }
-
-    /// Resumes the existing preview if it's for the current item, otherwise starts a new one.
-    private func resumeOrStartPreview() {
-        guard let item = currentPreviewItem else { return }
-        if item == previousPreviewItem {
-            if PreviewPlayer.shared.player.currentItem != nil {
-                // Same item, queue still loaded: just resume rather than restarting from track 1
-                PreviewPlayer.shared.play()
-            } else if previewTask == nil {
-                // Same item but nothing loaded or loading (e.g. after muting, or a station)
-                schedulePreview(for: item)
-            }
-            // Otherwise a preview for this item is already loading
-        } else {
-            schedulePreview(for: item)
-        }
-    }
-
-    /// Cancels any in-flight preview load and starts a new one for `item`.
-    private func schedulePreview(for item: MusicPersonalRecommendation.Item) {
-        previewTask?.cancel()
-
-        // Stop the previous item's preview straight away, rather than letting it keep playing
-        // (and driving the progress bar) while the new item's tracks load
-        if case .station = previousPreviewItem {
-            applicationPlayer.stop()
-        }
-        PreviewPlayer.shared.removeAllItems()
-        previewProgress = 0
-
-        previousPreviewItem = item
-        previewTask = Task {
-            await startPreviewFor(item: item)
-        }
-    }
-
-    /// Stops all preview audio, including station previews on the application player.
-    private func stopPreviews() {
-        previewTask?.cancel()
-        previewTask = nil
-        PreviewPlayer.shared.pause()
-        if case .station = previousPreviewItem {
-            applicationPlayer.stop()
-        }
-    }
-
-    private func initiatePreviews() {
-        if firstPageMove {
-            firstPageMove = false
-            previewMuted = false
-        }
-    }
-
-    private func resetPreviewPlayer() {
-        PreviewPlayer.shared.removeAllItems()
-    }
-
-    private func startPreviewFor(item: MusicPersonalRecommendation.Item) async {
-        do {
-            print("previewing item: " + item.title)
-            switch item {
-            case .album, .playlist:
-                ApplicationMusicPlayer.shared.stop()
-                // Usually already cached (or in flight) from prefetching nearby cards
-                let urls = try await PreviewCache.shared.playableURLs(for: item)
-                // The user may have moved on while tracks were loading
-                guard !Task.isCancelled else { return }
-                previewProgress = 0.0
-                PreviewPlayer.shared.playQueue(urls: urls)
-            case .station(let station):
-                // Override preview progress
-                resetPreviewPlayer()
-                previewProgress = 1.0
-
-                // Use application MusicKit player to start radio station
-                applicationPlayer.queue = [station]
-                try await ApplicationMusicPlayer.shared.play()
-                // If we were superseded while the station was starting, stop it again
-                if Task.isCancelled {
-                    applicationPlayer.stop()
-                }
-            @unknown default: break
-            }
-
-        } catch {
-            print("Failed to start preview: \(error)")
-            // Allow a retry of the same item (e.g. by toggling mute) after a failure
-            if !Task.isCancelled {
-                previewTask = nil
             }
         }
     }
@@ -483,7 +400,7 @@ struct FeedView: View {
                 let result = try await request.response()
                 recommendationsBatch = result.recommendations
                 flatPages = flattenRecommendations(recommendations: result.recommendations)
-                prepareNearbyPreviews()
+                focusPreviews()
 
                 isLoading = false
                 isError = false

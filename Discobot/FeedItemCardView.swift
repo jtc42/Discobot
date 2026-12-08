@@ -10,7 +10,6 @@ import FluidGradient
 import MusicKit
 import SkeletonUI
 import SwiftUI
-import SwiftUIPageView
 
 let cardCornerRadius = 30.0
 
@@ -76,8 +75,14 @@ struct FeedItemCardView: View {
 
     // MARK: - Display state
 
+    /// How many cards either side of the current one render their content. The current index only
+    /// updates once scrolling settles, so this reaches one card beyond the immediate neighbours: the
+    /// card that scrolls into view while moving to a neighbour is then already drawn (with its
+    /// artwork loading) instead of popping in afterwards. Audio is only preloaded for direct neighbours.
+    private static let renderRadius = 2
+
     var isNearby: Bool {
-        return pageIndex == currentIndex || pageIndex == currentIndex + 1 || pageIndex == currentIndex - 1
+        return abs(pageIndex - currentIndex) <= Self.renderRadius
     }
 
     // MARK: - System music playback
