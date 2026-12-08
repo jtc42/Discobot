@@ -21,16 +21,41 @@ final class PreviewChannel {
     private var statusObservations: [NSKeyValueObservation] = []
     private var notificationObservers: [NSObjectProtocol] = []
 
+    // MARK: Track fades
+
+    /// Fade-out at the natural end of a track
+    private static let endFadeDuration: TimeInterval = 0.8
+    /// Fade-out before skipping forward or back
+    private static let skipFadeDuration: TimeInterval = 0.2
+    /// Fade-in at the start of each track
+    private static let startFadeDuration: TimeInterval = 0.5
+
+    /// Volume set by `PreviewPlayer` for crossfading between cards
+    private var mixVolume: Float = 0
+    /// Per-track fade (0 to 1), multiplied with `mixVolume`, for smooth transitions between tracks
+    private var trackFade: Float = 1
+    private var fadeTask: Task<Void, Never>?
+    /// A skip waiting for its fade-out to finish
+    private var pendingTransition: (() -> Void)?
+    /// The item already fading out at its natural end, so the fade only starts once
+    private weak var endFadingItem: AVPlayerItem?
+    private var currentItemObservation: NSKeyValueObservation?
+    private var timeObserver: Any?
+
     init(urls: [URL]) {
         self.urls = urls
         // Silent until mixed in
         player.volume = 0
         enqueue()
+        observeTrackChanges()
     }
 
     var volume: Float {
-        get { player.volume }
-        set { player.volume = newValue }
+        get { mixVolume }
+        set {
+            mixVolume = newValue
+            applyVolume()
+        }
     }
 
     /// Progress through the current preview track, from 0 to 1
@@ -79,14 +104,21 @@ final class PreviewChannel {
     func skipToPrevious() {
         let isNearStart = player.currentItem == nil || player.currentTime().seconds < Self.restartThreshold
         guard isNearStart else {
+            // Restarting the same track is instant, with no fade (and undoes any end fade-out)
             player.seek(to: .zero)
+            endFadingItem = nil
+            fade(to: 1, over: Self.skipFadeDuration)
             return
         }
         // AVQueuePlayer drops tracks once played, so rebuild the queue from the previous track.
         // (If the queue has run out, trackIndex is trackCount, so this goes to the last track.)
-        enqueue(startingAt: max(trackIndex - 1, 0))
-        if isPlaying {
-            player.play()
+        let previousIndex = max(trackIndex - 1, 0)
+        transition { [weak self] in
+            guard let self else { return }
+            self.enqueue(startingAt: previousIndex)
+            if self.isPlaying {
+                self.player.play()
+            }
         }
     }
 
@@ -95,15 +127,89 @@ final class PreviewChannel {
         if player.currentItem == nil || player.currentItem === lastItem {
             finish()
         } else {
-            player.advanceToNextItem()
+            transition { [weak self] in
+                self?.player.advanceToNextItem()
+            }
         }
     }
 
     /// Stops playback and removes observers. Call before discarding the channel.
     func invalidate() {
         pause()
+        fadeTask?.cancel()
         removeObservers()
+        currentItemObservation = nil
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+        timeObserver = nil
         player.removeAllItems()
+    }
+
+    // MARK: - Track fades
+
+    private func applyVolume() {
+        player.volume = mixVolume * trackFade
+    }
+
+    /// Fades out quickly, then performs `action` (which changes track). A new transition requested
+    /// mid-fade completes the pending one first, so rapid taps still skip once per tap.
+    private func transition(_ action: @escaping () -> Void) {
+        if let pending = pendingTransition {
+            pendingTransition = nil
+            pending()
+        }
+        pendingTransition = action
+        fade(to: 0, over: Self.skipFadeDuration) { [weak self] in
+            guard let self, let action = self.pendingTransition else { return }
+            self.pendingTransition = nil
+            action()
+        }
+    }
+
+    /// Ramps the track fade to `target`, replacing any fade in progress.
+    private func fade(to target: Float, over duration: TimeInterval, then completion: (() -> Void)? = nil) {
+        fadeTask?.cancel()
+        let start = trackFade
+        fadeTask = Task { [weak self] in
+            let steps = max(Int(duration * 60), 1)
+            for step in 1...steps {
+                try? await Task.sleep(for: .seconds(duration / Double(steps)))
+                guard let self, !Task.isCancelled else { return }
+                self.trackFade = start + (target - start) * Float(step) / Float(steps)
+                self.applyVolume()
+            }
+            completion?()
+        }
+    }
+
+    /// Fades each new track in, and fades tracks out as they reach their natural end.
+    private func observeTrackChanges() {
+        currentItemObservation = player.observe(\.currentItem, options: [.new]) { [weak self] player, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, player.currentItem != nil else { return }
+                    self.trackFade = 0
+                    self.applyVolume()
+                    self.fade(to: 1, over: Self.startFadeDuration)
+                }
+            }
+        }
+
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.1, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self, let item = self.player.currentItem, item !== self.endFadingItem,
+                      self.pendingTransition == nil
+                else { return }
+                let remaining = item.duration.seconds - time.seconds
+                guard remaining.isFinite, remaining > 0, remaining <= Self.endFadeDuration else { return }
+                self.endFadingItem = item
+                self.fade(to: 0, over: remaining)
+            }
+        }
     }
 
     // MARK: - Queue management
