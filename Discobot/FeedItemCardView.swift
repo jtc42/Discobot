@@ -195,6 +195,20 @@ struct FeedItemCardView: View {
         }
     }
 
+    /// A small glass badge with an animated waveform, shown while this item plays in Apple Music
+    private var nowPlayingBadge: some View {
+        Label("Now Playing", systemImage: "waveform")
+            .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+            .font(.caption.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            // Matches the mute button's tinted glass
+            .glassEffect(.regular.tint(.black.opacity(0.25)), in: .capsule)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Now playing in Apple Music")
+    }
+
     /// Stories-style track segments, or a live indicator for stations.
     @ViewBuilder
     private var previewProgressView: some View {
@@ -316,6 +330,16 @@ struct FeedItemCardView: View {
                     .background(cardColour)
                     // Decorative for VoiceOver: the card's text already names the item
                     .accessibilityHidden(true)
+                    // Marks the card whose item is actively playing in Apple Music, so it's easy to find
+                    // again. Hidden once Apple Music pauses, e.g. when previews take the audio back.
+                    .overlay(alignment: .topLeading) {
+                        if isPlayingThisAlbum {
+                            nowPlayingBadge
+                                .padding(12)
+                                .transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.spring(duration: 0.35, bounce: 0.3), value: isPlayingThisAlbum)
                     .overlay(alignment: .topTrailing) {
                         Button(action: {
                             muteTapCount += 1
