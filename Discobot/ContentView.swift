@@ -21,15 +21,9 @@ struct ContentView: View {
             )
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Albums", systemImage: "square.stack", action: {
-                        albumsOn = !albumsOn
-                    }).tint(albumsOn ? .accentColor : .none)
-                    Button("Playlists", systemImage: "music.note.list", action: {
-                        playlistsOn = !playlistsOn
-                    }).tint(playlistsOn ? .accentColor : .none)
-                    Button("Stations", systemImage: "dot.radiowaves.left.and.right", action: {
-                        stationsOn = !stationsOn
-                    }).tint(stationsOn ? .accentColor : .none)
+                    filterButton("Albums", systemImage: "square.stack", isOn: $albumsOn)
+                    filterButton("Playlists", systemImage: "music.note.list", isOn: $playlistsOn)
+                    filterButton("Stations", systemImage: "dot.radiowaves.left.and.right", isOn: $stationsOn)
                 }
             }
         }
@@ -44,6 +38,17 @@ struct ContentView: View {
         }
         // Display the welcome view when appropriate.
         .welcomeSheet()
+    }
+
+    /// A toolbar button that toggles a content filter. Selected filters use the primary label colour,
+    /// deselected ones a muted tertiary colour, so the state is clear without a background highlight.
+    private func filterButton(_ title: String, systemImage: String, isOn: Binding<Bool>) -> some View {
+        Button(title, systemImage: systemImage) {
+            isOn.wrappedValue.toggle()
+        }
+        .tint(isOn.wrappedValue ? Color.primary : Color(uiColor: .tertiaryLabel))
+        // Plain buttons don't expose their on/off state, so tell VoiceOver explicitly
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 }
 

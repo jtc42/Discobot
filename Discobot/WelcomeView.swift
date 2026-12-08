@@ -73,7 +73,8 @@ struct WelcomeView: View {
                     }
                     .padding(15)
                     .background(Color(.white).cornerRadius(8))
-                    .foregroundColor(.accentColor)
+                    // Not the accent colour: this view is forced dark, where the accent is white
+                    .foregroundColor(.black)
                 }
             }
             .colorScheme(.dark)
