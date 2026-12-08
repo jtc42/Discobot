@@ -65,8 +65,9 @@ struct FeedView: View {
     // Track if the user has changed page yet (used to auto-unmute)
     @State var firstPageMove: Bool = true
 
-    /// Space between cards
-    private let cardSpacing = 24.0
+    /// Space between cards. Kept fairly tight because the scroll transition shrinks cards away from
+    /// the centre, which visually adds roughly 10pt to the gap next to the current card.
+    private let cardSpacing = 14.0
 
     /// How far the soft scroll edge effect extends below the navigation bar,
     /// used to keep the current card clear of it
@@ -74,6 +75,10 @@ struct FeedView: View {
 
     /// The color scheme of the environment.
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The card currently being pressed, which squishes slightly while the finger is down
+    @State private var pressedPageID: FeedPage.ID?
 
     var body: some View {
         VStack {
@@ -185,6 +190,21 @@ struct FeedView: View {
                             withAnimation {
                                 scrollPosition.scrollTo(id: page.id, anchor: .top)
                             }
+                        }
+                        // Squish slightly while pressed. Moving more than a few points (i.e. starting
+                        // to scroll) ends the press, and quick taps still reach onTapGesture.
+                        .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 10, perform: {}) { isPressing in
+                            pressedPageID = isPressing ? page.id : nil
+                        }
+                        .scaleEffect(pressedPageID == page.id && !reduceMotion ? 0.97 : 1)
+                        .animation(.spring(duration: 0.3, bounce: 0.4), value: pressedPageID == page.id)
+                        // Give the feed depth: cards shrink slightly and dim as they move away from the
+                        // centre, tracking the scroll position exactly (including the peeking next card)
+                        .scrollTransition(.interactive, axis: .vertical) { [reduceMotion] content, phase in
+                            let distance = abs(phase.value)
+                            return content
+                                .scaleEffect(reduceMotion ? 1 : 1 - 0.06 * distance)
+                                .opacity(1 - 0.4 * distance)
                         }
                         // Previous cards sit under the navigation bar, so don't let taps there
                         // (including on their Open/Play buttons) reach them
