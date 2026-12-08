@@ -17,6 +17,13 @@ struct FeedPage: Identifiable, Hashable {
     let item: MusicPersonalRecommendation.Item
 }
 
+extension FeedPage {
+    /// The artwork's average colour, used to tint the feed background
+    var washColor: Color {
+        item.artwork?.backgroundColor.map { Color(cgColor: $0) } ?? .clear
+    }
+}
+
 struct FeedView: View {
     @State var musicAuthorizationStatus: MusicAuthorization.Status?
 
@@ -52,6 +59,9 @@ struct FeedView: View {
     /// The card nearest the scroll position, updated mid-scroll, used to tick a haptic detent
     /// as soon as the next card takes over (rather than waiting for the scroll to settle)
     @State private var nearestPage = 0
+    /// Live scroll position, read only by the background so it can follow scrolling every frame
+    /// without redrawing the rest of the feed
+    @State private var scrollState = FeedScrollState()
     /// Incremented on each refresh tap, to trigger haptic feedback
     @State private var refreshTapCount = 0
 
@@ -216,11 +226,16 @@ struct FeedView: View {
             // Room below the last card so it can still settle at the top
             .contentMargins(.bottom, geometry.size.height - cardHeight - edgeEffectClearance, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
+            // A wash of the current card's colour behind the feed, crossfading as you scroll
+            .background {
+                FeedBackgroundView(colors: pages.map(\.washColor), scroll: scrollState)
+            }
             // Crossfade previews continuously as the feed moves, including while it settles
             .onScrollGeometryChange(for: Double.self) { scrollGeometry in
                 pagePosition(of: scrollGeometry, pageStride: pageStride)
             } action: { _, position in
                 crossfade(at: position)
+                scrollState.position = position
                 let nearest = Int(position.rounded())
                 if nearest != nearestPage {
                     nearestPage = nearest
