@@ -42,9 +42,6 @@ struct FeedItemCardView: View {
     /// which receives the live value, re-renders as playback progresses.
     let previewProgress: Float
 
-    /// Binding to the preview player item index
-    @Binding public var previewIndex: Int
-
     // MARK: - Colours, UI etc
 
     private var cardCgColor: CGColor {

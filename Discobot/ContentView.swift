@@ -13,7 +13,7 @@ struct ContentView: View {
     @State var stationsOn = UserDefaults.standard.valueExists(forKey: "stationsOn") ? UserDefaults.standard.bool(forKey: "stationsOn") : false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             FeedView(
                 albumsOn: $albumsOn,
                 playlistsOn: $playlistsOn,

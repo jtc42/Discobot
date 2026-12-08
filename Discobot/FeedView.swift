@@ -8,7 +8,6 @@
 // TODO: Support iPad
 
 import AVFoundation
-import Combine
 import MusicKit
 import SwiftUI
 import SwiftUIPageView
@@ -46,7 +45,6 @@ struct FeedView: View {
 
     @State var previewMuted: Bool = true
     @State var previewProgress: Float = 0
-    @State var previewIndex: Int = 0
 
     /// In-flight task loading/starting a preview. Cancelled whenever a newer preview is requested,
     /// so a slow track fetch for a previous page can't start playing over the current one.
@@ -208,8 +206,7 @@ struct FeedView: View {
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
                             // Other cards get a constant so they don't re-render on every progress tick
-                            previewProgress: index == currentIndex ? previewProgress : 0,
-                            previewIndex: $previewIndex
+                            previewProgress: index == currentIndex ? previewProgress : 0
                         )
                         .onTapGesture {
                             // Tapping before first page change will unmute
