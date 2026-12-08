@@ -306,11 +306,12 @@ struct FeedItemCardView: View {
                                 .animation(.default, value: previewMuted)
                                 .frame(width: 20, height: 20)
                                 .padding(8)
-                                .background(.black.opacity(0.5))
-                                .foregroundColor(.white)
-                                .clipShape(Circle())
+                                .foregroundStyle(.white)
                         }
-                        .glassEffect(.regular.interactive())
+                        .buttonStyle(.plain)
+                        // A single glass circle, lightly darkened so the white icon stays legible on light artwork
+                        .glassEffect(.regular.tint(.black.opacity(0.25)).interactive(), in: .circle)
+                        .accessibilityLabel(previewMuted ? "Unmute previews" : "Mute previews")
                         .sensoryFeedback(.impact(weight: .light), trigger: muteTapCount)
                         .padding(12)
                     }
