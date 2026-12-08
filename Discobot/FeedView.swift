@@ -213,6 +213,10 @@ struct FeedView: View {
                     }
                 }
             }.onAppear {
+                // Keep the mute button in sync if the system stops previews (calls, headphones unplugged)
+                PreviewPlayer.shared.onPlaybackStoppedExternally = {
+                    previewMuted = true
+                }
                 // Only register once; this view is torn down and recreated on reload/retry
                 guard timeObserver == nil else { return }
                 timeObserver = PreviewPlayer.shared.player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { time in

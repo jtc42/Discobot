@@ -12,6 +12,16 @@ final class PreviewPlayer {
     private var statusObservations: [NSKeyValueObservation] = []
     /// Observer for items that fail part-way through playback
     private var failureObserver: NSObjectProtocol?
+    /// Observers for audio session interruptions and route changes
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+    /// Whether an interruption began while previews were playing
+    private var interruptedWhilePlaying = false
+
+    /// Called on the main queue when the system stops preview playback and it won't resume
+    /// automatically (e.g. headphones unplugged, or an interruption that doesn't allow resuming),
+    /// so the UI can reflect that previews are no longer playing.
+    var onPlaybackStoppedExternally: (() -> Void)?
 
     private init() {
         // The default (.soloAmbient) category is silenced by the ring/silent switch,
@@ -25,6 +35,22 @@ final class PreviewPlayer {
         ) { [weak self] notification in
             guard let item = notification.object as? AVPlayerItem else { return }
             self?.skip(failedItem: item)
+        }
+
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            self?.handleInterruption(notification)
+        }
+
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            self?.handleRouteChange(notification)
         }
     }
 
@@ -59,6 +85,46 @@ final class PreviewPlayer {
         wantsPlayback = false
         statusObservations.removeAll()
         player.removeAllItems()
+    }
+
+    /// Resumes after interruptions (calls, Siri, alarms) when the system allows it,
+    /// otherwise reports that playback has stopped.
+    private func handleInterruption(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let typeValue = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: typeValue)
+        else { return }
+
+        switch type {
+        case .began:
+            // The system has already paused the player
+            interruptedWhilePlaying = wantsPlayback && player.currentItem != nil
+        case .ended:
+            guard interruptedWhilePlaying else { return }
+            interruptedWhilePlaying = false
+            let optionsValue = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            if AVAudioSession.InterruptionOptions(rawValue: optionsValue).contains(.shouldResume) {
+                player.play()
+            } else {
+                stoppedExternally()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    /// AVPlayer pauses automatically when the current output (e.g. headphones) disappears.
+    private func handleRouteChange(_ notification: Notification) {
+        guard let reasonValue = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              AVAudioSession.RouteChangeReason(rawValue: reasonValue) == .oldDeviceUnavailable,
+              wantsPlayback
+        else { return }
+        stoppedExternally()
+    }
+
+    private func stoppedExternally() {
+        pause()
+        onPlaybackStoppedExternally?()
     }
 
     /// Removes a failed item so one bad preview doesn't stall the rest of the queue.
