@@ -100,6 +100,11 @@ struct FeedItemCardView: View {
         return playerState.playbackStatus == .playing
     }
 
+    /// `true` when this card's preview is the one currently audible
+    private var isPreviewAudible: Bool {
+        !previewMuted && pageIndex == currentIndex
+    }
+
     /// `true` when this album is currently active (may be paused).
     private var nowPlayingThisAlbum: Bool {
         return nowPlayingID == item.id
@@ -149,6 +154,7 @@ struct FeedItemCardView: View {
             }) {
                 HStack {
                     Image(systemName: isPlayingThisAlbum ? "pause.fill" : "play.fill")
+                        .contentTransition(.symbolEffect(.replace))
                     Text(isPlayingThisAlbum ? "Pause" : "Play")
                 }
                 .frame(maxWidth: .infinity, maxHeight: 18)
@@ -239,7 +245,12 @@ struct FeedItemCardView: View {
                             muteTapCount += 1
                             previewMuted = !previewMuted
                         }) {
-                            Image(systemName: previewMuted ? "speaker.slash.fill" : "speaker.wave.1.fill")
+                            Image(systemName: previewMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                // Morph between muted and unmuted rather than swapping instantly
+                                .contentTransition(.symbolEffect(.replace))
+                                // Pulse the waves while this card's preview is audible
+                                .symbolEffect(.variableColor.iterative, isActive: isPreviewAudible && !reduceMotion)
+                                .animation(.default, value: previewMuted)
                                 .frame(width: 20, height: 20)
                                 .padding(8)
                                 .background(.black.opacity(0.5))
