@@ -6,7 +6,6 @@
 //
 // TODO: Support landscape layout
 // TODO: Support iPad
-// TODO: Handle loading more items at end of scroll
 
 import AVFoundation
 import Combine
@@ -56,6 +55,13 @@ struct FeedView: View {
     @State private var timeObserver: Any?
     /// Incremented when the preview queue finishes, to trigger moving to the next page
     @State private var queueFinishedCount = 0
+
+    /// Most recently loaded batch of recommendations, used to page in more
+    @State private var recommendationsBatch: MusicItemCollection<MusicPersonalRecommendation>?
+    /// If more recommendations are currently being loaded
+    @State private var isLoadingMore = false
+    /// How close to the end of the feed (in pages) to start loading more
+    private let loadMoreThreshold = 5
 
     /// The MusicKit player to use for full system Apple Music playback.
     private let systemPlayer = SystemMusicPlayer.shared
@@ -116,6 +122,16 @@ struct FeedView: View {
                 }
             } else {
                 mainFeedView
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Refresh", systemImage: "arrow.clockwise") {
+                    Task {
+                        await refresh()
+                    }
+                }
+                .disabled(isLoading)
             }
         }
         // As soon as we know the users auth status, decide if we should fetch content
@@ -277,6 +293,47 @@ struct FeedView: View {
         if !previewMuted {
             resumeOrStartPreview()
         }
+        loadMoreIfNeeded()
+    }
+
+    /// Reloads recommendations from scratch and returns to the top of the feed.
+    private func refresh() async {
+        stopPreviews()
+        PreviewPlayer.shared.removeAllItems()
+        previousPreviewItem = nil
+        currentIndex = 0
+        await fetchMusic()
+        if !previewMuted {
+            resumeOrStartPreview()
+        }
+    }
+
+    /// Appends the next batch of recommendations when nearing the end of the feed.
+    private func loadMoreIfNeeded() {
+        guard !isLoadingMore,
+              currentIndex >= filteredPages.count - loadMoreThreshold,
+              let batch = recommendationsBatch, batch.hasNextBatch
+        else { return }
+
+        isLoadingMore = true
+        Task {
+            defer { isLoadingMore = false }
+            do {
+                guard let nextBatch = try await batch.nextBatch() else { return }
+                // Ignore if the feed was refreshed while this was loading
+                guard recommendationsBatch == batch else { return }
+                recommendationsBatch = nextBatch
+
+                // Skip items already in the feed
+                let existingIDs = Set(flatPages.map(\.item.id))
+                let newPages = flattenRecommendations(recommendations: nextBatch)
+                    .filter { !existingIDs.contains($0.item.id) }
+                print("Loaded \(newPages.count) more feed items")
+                flatPages.append(contentsOf: newPages)
+            } catch {
+                print("Failed to load more recommendations: \(error)")
+            }
+        }
     }
 
     /// Resumes the existing preview if it's for the current item, otherwise starts a new one.
@@ -391,11 +448,12 @@ struct FeedView: View {
             do {
                 isLoading = true
                 var request = MusicPersonalRecommendationsRequest()
-                // TODO: Add loading extra items by running this function again with a new offset
+                // Further batches are loaded on demand by loadMoreIfNeeded()
                 request.limit = 25
                 request.offset = 0
 
                 let result = try await request.response()
+                recommendationsBatch = result.recommendations
                 flatPages = flattenRecommendations(recommendations: result.recommendations)
 
                 isLoading = false
