@@ -15,11 +15,15 @@ struct FeedPlaceholderView: View {
         Color.clear
             .overlay(alignment: .top) {
                 VStack(spacing: cardSpacing) {
-                    PlaceholderCard(height: cardHeight)
-                    PlaceholderCard(height: cardHeight)
+                    // The first layout pass can report a tiny height, so never go negative
+                    PlaceholderCard(height: max(cardHeight, 0))
+                    PlaceholderCard(height: max(cardHeight, 0))
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, topInset)
+                // Keep layout out of the pulse's animated transactions, so when the real size arrives
+                // the cards snap into place rather than visibly growing into each other
+                .transaction { $0.animation = nil }
             }
             .clipped()
         // A gentle pulse signals loading; held steady when Reduce Motion is on
