@@ -64,6 +64,8 @@ struct FeedView: View {
     @State private var scrollState = FeedScrollState()
     /// Incremented on each refresh tap, to trigger haptic feedback
     @State private var refreshTapCount = 0
+    /// Incremented each time the feed is shuffled by shaking, to trigger the wobble and haptic
+    @State private var shuffleCount = 0
 
     /// Most recently loaded batch of recommendations, used to page in more
     @State private var recommendationsBatch: MusicItemCollection<MusicPersonalRecommendation>?
@@ -191,6 +193,18 @@ struct FeedView: View {
                             onPreviousCard: { scrollToCard(at: index - 1, in: pages) }
                         )
                         .frame(height: cardHeight)
+                        // A quick wobble when the deck is shuffled. Applied to the card itself, inside the
+                        // scroll transition, so the depth effect stays outermost and keeps updating.
+                        .keyframeAnimator(initialValue: 0.0, trigger: shuffleCount) { [reduceMotion] content, angle in
+                            content.rotationEffect(.degrees(reduceMotion ? 0 : angle))
+                        } keyframes: { _ in
+                            KeyframeTrack {
+                                CubicKeyframe(-3, duration: 0.08)
+                                CubicKeyframe(3, duration: 0.1)
+                                CubicKeyframe(-2, duration: 0.1)
+                                SpringKeyframe(0, duration: 0.3, spring: .bouncy)
+                            }
+                        }
                         .onTapGesture {
                             // Tapping before first page change will unmute
                             initiatePreviews()
@@ -272,6 +286,9 @@ struct FeedView: View {
                 }
             }
             // When page changes
+            // Shake to shuffle the cards still to come
+            .onShake(perform: shuffleUpcoming)
+            .sensoryFeedback(.impact(weight: .heavy), trigger: shuffleCount)
             .onChange(of: currentIndex) {
                 print("onChange of currentIndex")
                 onIndexChange()
@@ -426,6 +443,25 @@ struct FeedView: View {
     }
 
     // MARK: - Loading
+
+    /// Shuffles the cards after the current one, leaving the current card (and its preview) alone.
+    /// Refreshing restores the normal order, as it rebuilds the feed from scratch.
+    private func shuffleUpcoming() {
+        let pages = filteredPages
+        guard pages.indices.contains(currentIndex),
+              let currentPosition = flatPages.firstIndex(where: { $0.id == pages[currentIndex].id }),
+              flatPages.count - currentPosition > 2
+        else { return }
+
+        var upcoming = Array(flatPages[(currentPosition + 1)...])
+        upcoming.shuffle()
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+            flatPages.replaceSubrange((currentPosition + 1)..., with: upcoming)
+        }
+        shuffleCount += 1
+        // The next card has changed, so preload its preview instead
+        focusPreviews()
+    }
 
     /// Reloads recommendations from scratch and returns to the top of the feed.
     private func refresh() async {
