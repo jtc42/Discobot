@@ -41,7 +41,7 @@ struct FeedBackgroundView: View {
     /// settling to a darker tint (rather than plain black) at the bottom
     private func wash(_ color: Color) -> some View {
         LinearGradient(
-            colors: [color.opacity(0.3), color.opacity(0.12)],
+            colors: [color.opacity(0.2), color.opacity(0.15)],
             startPoint: .top,
             endPoint: .bottom
         )
