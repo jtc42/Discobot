@@ -36,6 +36,11 @@ final class PreviewCache {
 
     // MARK: - Public API
 
+    /// Number of preview tracks for `id`, if its previews have been looked up.
+    func trackCount(for id: MusicItemID) -> Int? {
+        urlsByItem[id]?.count
+    }
+
     /// Preview URLs for `item`, with the first replaced by a local copy if one has been downloaded.
     func playableURLs(for item: Item) async throws -> [URL] {
         var urls = try await previewURLs(for: item)

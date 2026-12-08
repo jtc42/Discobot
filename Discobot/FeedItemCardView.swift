@@ -22,6 +22,9 @@ struct FeedItemCardView: View {
     /// play states can also change on their own, e.g. auto-unmuting or playback ending)
     @State private var muteTapCount = 0
     @State private var playTapCount = 0
+    @State private var skipTapCount = 0
+    /// Width of the track progress view, used to split taps into back and forward regions
+    @State private var trackProgressWidth: CGFloat = 0
     // MARK: - Initialisation
 
     /// Album object for this view instance
@@ -44,7 +47,7 @@ struct FeedItemCardView: View {
 
     /// Preview player progress. A plain value (not a binding) so that only the current card,
     /// which receives the live value, re-renders as playback progresses.
-    let previewProgress: Float
+    let trackProgress: TrackProgress
 
     // MARK: - Colours, UI etc
 
@@ -159,11 +162,61 @@ struct FeedItemCardView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: 18)
                 .padding(8)
+                // The artwork's text and background colours are chosen to contrast, so inverting
+                // them gives a prominent button that always matches its card
+                .foregroundStyle(cardColour)
             }
-            .buttonStyle(.glass)
+            // Play is the card's primary action, so it's prominent; Open stays as plain glass
+            .buttonStyle(.glassProminent)
+            .tint(primaryTextColor)
             .animation(.easeInOut(duration: 0.1), value: isPlayingThisAlbum)
             .sensoryFeedback(.impact(weight: .medium), trigger: playTapCount)
         }
+    }
+
+    /// Stories-style track segments, or a live indicator for stations.
+    @ViewBuilder
+    private var previewProgressView: some View {
+        if case .station = item {
+            HStack(spacing: 6) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .symbolEffect(.variableColor.iterative, isActive: isPreviewAudible && !reduceMotion)
+                Text("Live")
+            }
+            .font(.caption.bold())
+            .foregroundStyle(secondaryTextColor)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        } else {
+            TrackProgressView(state: trackProgress, color: secondaryTextColor)
+                // Pad the tap target
+                .padding(.vertical, 16)
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackProgressWidth = $0 }
+                // Like Stories: tap the left third to go back, anywhere else to skip forward
+                .onTapGesture { location in
+                    if location.x < trackProgressWidth / 3 {
+                        previousTrack()
+                    } else {
+                        skipTrack()
+                    }
+                }
+                .accessibilityAction(named: "Previous track", previousTrack)
+                .accessibilityAction(named: "Next track", skipTrack)
+                // Only the current card can skip; elsewhere taps fall through to move to the card
+                .allowsHitTesting(pageIndex == currentIndex)
+                .sensoryFeedback(.selection, trigger: skipTapCount)
+        }
+    }
+
+    private func skipTrack() {
+        skipTapCount += 1
+        PreviewPlayer.shared.skipToNext()
+    }
+
+    /// Restarts the current track, or goes to the previous one if near its start
+    private func previousTrack() {
+        skipTapCount += 1
+        PreviewPlayer.shared.skipToPrevious()
     }
 
     /// The action to perform when the user taps the Play/Pause button.
@@ -274,28 +327,7 @@ struct FeedItemCardView: View {
 
                         VStack(alignment: .leading, spacing: 16.0) {
                             // Preview progress
-                            HStack {
-                                // Current actual player progress
-                                ProgressView(value: previewProgress, total: 1.0)
-                                    .progressViewStyle(LinearProgressViewStyle())
-                                    .tint(self.secondaryTextColor)
-                                    .foregroundColor(.gray)
-                                // Decorative skip forward bar
-                                ProgressView(value: 0.0, total: 1.0)
-                                    .progressViewStyle(LinearProgressViewStyle())
-                                    .tint(self.secondaryTextColor)
-                                    .foregroundColor(.gray)
-                                    // Skip bar is smaller
-                                    .frame(width: geometry.size.width / 8)
-                                    // Pad the tap target
-                                    .padding(.vertical, 16.0)
-                                    // Make into a tappable content shape
-                                    .contentShape(Rectangle())
-                                    // Skip to next preview on tap
-                                    .onTapGesture {
-                                        PreviewPlayer.shared.skipToNext()
-                                    }
-                            }
+                            previewProgressView
 
                             // Recommendation info
                             HStack {

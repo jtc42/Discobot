@@ -10,8 +10,8 @@ import Observation
 final class PreviewController {
     typealias Item = MusicPersonalRecommendation.Item
 
-    /// Progress through the current item's preview track, from 0 to 1
-    private(set) var progress: Float = 0
+    /// Playback position within the current item's preview tracks
+    private(set) var playback = TrackProgress()
     /// The item previews are focused on: the card the feed has settled on
     private(set) var currentItem: Item?
     /// Whether previews are audible (the inverse of the feed's mute state)
@@ -66,7 +66,7 @@ final class PreviewController {
 
         if item?.id != currentItem?.id {
             currentItem = item
-            progress = 0
+            playback = TrackProgress()
         }
         refreshPlayback()
     }
@@ -101,7 +101,7 @@ final class PreviewController {
         stopProgressUpdates()
         nearbyItems = []
         currentItem = nil
-        progress = 0
+        playback = TrackProgress()
     }
 
     // MARK: - Playback
@@ -209,16 +209,19 @@ final class PreviewController {
     }
 
     private func updateProgress() {
-        let newProgress: Float
+        var newPlayback = TrackProgress()
         if case .station = currentItem {
-            // Stations are live, so show a full bar
-            newProgress = 1
-        } else {
-            newProgress = player.currentChannel?.progress ?? 0
+            // Stations are live and have no tracks, so they keep the empty default
+        } else if let channel = player.currentChannel {
+            newPlayback = TrackProgress(
+                index: channel.trackIndex,
+                count: channel.trackCount,
+                progress: channel.progress
+            )
         }
         // Avoid needless observation updates
-        if newProgress != progress {
-            progress = newProgress
+        if newPlayback != playback {
+            playback = newPlayback
         }
     }
 }

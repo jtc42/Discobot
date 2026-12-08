@@ -14,6 +14,8 @@ final class PreviewChannel {
 
     private let player = AVQueuePlayer()
     private let urls: [URL]
+    /// Every item enqueued, in order, used to work out which track is playing
+    private var items: [AVPlayerItem] = []
     /// The final item in the queue, used to detect the end of the queue
     private weak var lastItem: AVPlayerItem?
     private var statusObservations: [NSKeyValueObservation] = []
@@ -40,6 +42,17 @@ final class PreviewChannel {
         return min(Float(player.currentTime().seconds / duration), 1)
     }
 
+    /// Number of preview tracks in the queue
+    var trackCount: Int {
+        urls.count
+    }
+
+    /// Index of the track playing, or `trackCount` once the queue has run out
+    var trackIndex: Int {
+        guard let currentItem = player.currentItem else { return trackCount }
+        return items.firstIndex { $0 === currentItem } ?? 0
+    }
+
     func play() {
         isPlaying = true
         player.play()
@@ -53,6 +66,25 @@ final class PreviewChannel {
     /// Restarts the queue from the first preview, keeping the current play state.
     func restart() {
         enqueue()
+        if isPlaying {
+            player.play()
+        }
+    }
+
+    /// How far into a track going back restarts it, rather than going to the previous track
+    private static let restartThreshold: Double = 3
+
+    /// Like a music player's back button: restarts the current track if it's past the first few
+    /// seconds, otherwise goes back to the previous track.
+    func skipToPrevious() {
+        let isNearStart = player.currentItem == nil || player.currentTime().seconds < Self.restartThreshold
+        guard isNearStart else {
+            player.seek(to: .zero)
+            return
+        }
+        // AVQueuePlayer drops tracks once played, so rebuild the queue from the previous track.
+        // (If the queue has run out, trackIndex is trackCount, so this goes to the last track.)
+        enqueue(startingAt: max(trackIndex - 1, 0))
         if isPlaying {
             player.play()
         }
@@ -76,12 +108,18 @@ final class PreviewChannel {
 
     // MARK: - Queue management
 
-    private func enqueue() {
+    /// Replaces the queue with fresh items, starting playback from track `startIndex`.
+    private func enqueue(startingAt startIndex: Int = 0) {
         removeObservers()
         player.removeAllItems()
+        items.removeAll()
 
-        for url in urls {
+        for (index, url) in urls.enumerated() {
             let item = AVPlayerItem(url: url)
+            // Keep an item for every track (even skipped ones) so trackIndex lines up with urls
+            items.append(item)
+            guard index >= startIndex else { continue }
+
             // Items can fail to load (bad URL, network error) before or after becoming current
             statusObservations.append(item.observe(\.status) { [weak self] item, _ in
                 guard item.status == .failed else { return }

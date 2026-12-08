@@ -114,6 +114,10 @@ final class PreviewPlayer {
         currentChannel?.skipToNext()
     }
 
+    func skipToPrevious() {
+        currentChannel?.skipToPrevious()
+    }
+
     func replayCurrent() {
         currentChannel?.restart()
     }

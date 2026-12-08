@@ -175,10 +175,7 @@ struct FeedView: View {
                             nowPlayingID: $nowPlayingID,
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
-                            // Only the card whose item is being previewed gets live progress. Other cards
-                            // get a constant so they don't re-render on every tick, and a newly current card
-                            // doesn't briefly show the previous card's progress before its preview starts.
-                            previewProgress: index == currentIndex && page.item == previews.currentItem ? previews.progress : 0
+                            trackProgress: trackProgress(for: page, at: index)
                         )
                         .frame(height: cardHeight)
                         .onTapGesture {
@@ -284,6 +281,22 @@ struct FeedView: View {
                 }
             }
         }
+    }
+
+    /// Track progress to show on a card. Only the card whose item is being previewed gets live
+    /// progress; others get a constant (so they don't re-render on every tick, and a newly current
+    /// card doesn't briefly show the previous card's progress), with the track count if known.
+    private func trackProgress(for page: FeedPage, at index: Int) -> TrackProgress {
+        let knownCount = PreviewCache.shared.trackCount(for: page.item.id) ?? 0
+        guard index == currentIndex, page.item == previews.currentItem else {
+            return TrackProgress(count: knownCount)
+        }
+        var playback = previews.playback
+        if playback.count == 0 {
+            // Still loading: show the empty segments rather than a single placeholder
+            playback.count = knownCount
+        }
+        return playback
     }
 
     // MARK: - Scrolling
