@@ -17,6 +17,11 @@ struct FeedItemCardView: View {
     // MARK: - Environment
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+
+    /// Incremented on taps, to trigger haptic feedback only for user actions (the mute and
+    /// play states can also change on their own, e.g. auto-unmuting or playback ending)
+    @State private var muteTapCount = 0
+    @State private var playTapCount = 0
     // MARK: - Initialisation
 
     /// Album object for this view instance
@@ -138,7 +143,10 @@ struct FeedItemCardView: View {
             }
 
             // Play button
-            Button(action: handlePlayButtonSelected) {
+            Button(action: {
+                playTapCount += 1
+                handlePlayButtonSelected()
+            }) {
                 HStack {
                     Image(systemName: isPlayingThisAlbum ? "pause.fill" : "play.fill")
                     Text(isPlayingThisAlbum ? "Pause" : "Play")
@@ -148,6 +156,7 @@ struct FeedItemCardView: View {
             }
             .buttonStyle(.glass)
             .animation(.easeInOut(duration: 0.1), value: isPlayingThisAlbum)
+            .sensoryFeedback(.impact(weight: .medium), trigger: playTapCount)
         }
     }
 
@@ -227,6 +236,7 @@ struct FeedItemCardView: View {
                     .background(cardColour)
                     .overlay(alignment: .topTrailing) {
                         Button(action: {
+                            muteTapCount += 1
                             previewMuted = !previewMuted
                         }) {
                             Image(systemName: previewMuted ? "speaker.slash.fill" : "speaker.wave.1.fill")
@@ -235,7 +245,10 @@ struct FeedItemCardView: View {
                                 .background(.black.opacity(0.5))
                                 .foregroundColor(.white)
                                 .clipShape(Circle())
-                        }.glassEffect(.regular.interactive()).padding(12)
+                        }
+                        .glassEffect(.regular.interactive())
+                        .sensoryFeedback(.impact(weight: .light), trigger: muteTapCount)
+                        .padding(12)
                     }
 
                     // Everything other than album art

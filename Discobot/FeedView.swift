@@ -49,6 +49,11 @@ struct FeedView: View {
     @State private var scrollPosition = ScrollPosition(idType: FeedPage.ID.self)
     /// Incremented when the preview queue finishes, to trigger moving to the next page
     @State private var queueFinishedCount = 0
+    /// The card nearest the scroll position, updated mid-scroll, used to tick a haptic detent
+    /// as soon as the next card takes over (rather than waiting for the scroll to settle)
+    @State private var nearestPage = 0
+    /// Incremented on each refresh tap, to trigger haptic feedback
+    @State private var refreshTapCount = 0
 
     /// Most recently loaded batch of recommendations, used to page in more
     @State private var recommendationsBatch: MusicItemCollection<MusicPersonalRecommendation>?
@@ -108,11 +113,13 @@ struct FeedView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Refresh", systemImage: "arrow.clockwise") {
+                    refreshTapCount += 1
                     Task {
                         await refresh()
                     }
                 }
                 .disabled(isLoading)
+                .sensoryFeedback(.impact(weight: .light), trigger: refreshTapCount)
             }
         }
         // As soon as we know the users auth status, decide if we should fetch content
@@ -203,7 +210,12 @@ struct FeedView: View {
                 pagePosition(of: scrollGeometry, pageStride: pageStride)
             } action: { _, position in
                 crossfade(at: position)
+                let nearest = Int(position.rounded())
+                if nearest != nearestPage {
+                    nearestPage = nearest
+                }
             }
+            .sensoryFeedback(.selection, trigger: nearestPage)
             // Only change the current card once scrolling has come to rest
             .onScrollPhaseChange { _, phase, context in
                 guard phase == .idle else { return }

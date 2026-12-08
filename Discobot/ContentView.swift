@@ -49,6 +49,7 @@ struct ContentView: View {
         .tint(isOn.wrappedValue ? Color.primary : Color(uiColor: .tertiaryLabel))
         // Plain buttons don't expose their on/off state, so tell VoiceOver explicitly
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isOn.wrappedValue)
     }
 }
 
