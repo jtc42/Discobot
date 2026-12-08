@@ -5,6 +5,7 @@
       "blur-material" : 1,
       "layers" : [
         {
+          "blend-mode" : "normal",
           "fill-specializations" : [
             {
               "value" : {
@@ -27,7 +28,7 @@
           "name" : "l2",
           "opacity-specializations" : [
             {
-              "value" : 0.9
+              "value" : 1
             },
             {
               "appearance" : "dark",
@@ -60,6 +61,7 @@
           ],
           "image-name" : "l3.png",
           "name" : "l3",
+          "opacity" : 1,
           "position" : {
             "scale" : 0.28,
             "translation-in-points" : [
@@ -83,7 +85,7 @@
       },
       "translucency" : {
         "enabled" : true,
-        "value" : 0.5
+        "value" : 0.3
       }
     }
   ],
