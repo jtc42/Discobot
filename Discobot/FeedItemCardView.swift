@@ -38,8 +38,9 @@ struct FeedItemCardView: View {
     /// Binding to whether the preview is muted or not
     @Binding public var previewMuted: Bool
 
-    /// Binding to the preview player progress
-    @Binding public var previewProgress: Float
+    /// Preview player progress. A plain value (not a binding) so that only the current card,
+    /// which receives the live value, re-renders as playback progresses.
+    let previewProgress: Float
 
     /// Binding to the preview player item index
     @Binding public var previewIndex: Int
@@ -249,7 +250,7 @@ struct FeedItemCardView: View {
                             // Preview progress
                             HStack {
                                 // Current actual player progress
-                                ProgressView(value: currentIndex == pageIndex ? previewProgress : 0.0, total: 1.0)
+                                ProgressView(value: previewProgress, total: 1.0)
                                     .progressViewStyle(LinearProgressViewStyle())
                                     .tint(self.secondaryTextColor)
                                     .foregroundColor(.gray)

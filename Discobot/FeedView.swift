@@ -207,7 +207,8 @@ struct FeedView: View {
                             nowPlayingID: $nowPlayingID,
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
-                            previewProgress: $previewProgress,
+                            // Other cards get a constant so they don't re-render on every progress tick
+                            previewProgress: index == currentIndex ? previewProgress : 0,
                             previewIndex: $previewIndex
                         )
                         .onTapGesture {
