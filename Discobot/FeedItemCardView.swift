@@ -392,10 +392,13 @@ struct FeedItemCardView: View {
                     .background(cardColour)
                 }
             }
-            .cornerRadius(cardCornerRadius)
-            .overlay( /// Rounded border
-                RoundedRectangle(cornerRadius: cardCornerRadius).stroke(Color(UIColor.systemGray4), lineWidth: 0.5)
-            )
+            // Continuous ("squircle") corners, matching the system's own rounded shapes
+            .clipShape(.rect(cornerRadius: cardCornerRadius, style: .continuous))
+            // A faint light edge defines the card against the dark background without a hard grey outline
+            .overlay {
+                RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+            }
             .shadow(radius: 16.0)
         }
     }
