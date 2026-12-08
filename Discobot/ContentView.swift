@@ -21,9 +21,9 @@ struct ContentView: View {
             )
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    filterButton("Albums", systemImage: "square.stack", isOn: $albumsOn)
-                    filterButton("Playlists", systemImage: "music.note.list", isOn: $playlistsOn)
-                    filterButton("Stations", systemImage: "dot.radiowaves.left.and.right", isOn: $stationsOn)
+                    FilterButton(title: "Albums", systemImage: "square.stack", isOn: $albumsOn)
+                    FilterButton(title: "Playlists", systemImage: "music.note.list", isOn: $playlistsOn)
+                    FilterButton(title: "Stations", systemImage: "dot.radiowaves.left.and.right", isOn: $stationsOn)
                 }
             }
         }
@@ -39,17 +39,39 @@ struct ContentView: View {
         // Display the welcome view when appropriate.
         .welcomeSheet()
     }
+}
 
-    /// A toolbar button that toggles a content filter. Selected filters use the primary label colour,
-    /// deselected ones a muted tertiary colour, so the state is clear without a background highlight.
-    private func filterButton(_ title: String, systemImage: String, isOn: Binding<Bool>) -> some View {
-        Button(title, systemImage: systemImage) {
-            isOn.wrappedValue.toggle()
+/// A toolbar button that toggles a content filter. Selected filters use the primary label colour,
+/// deselected ones a muted tertiary colour, so the state is clear without a background highlight.
+private struct FilterButton: View {
+    let title: String
+    let systemImage: String
+    @Binding var isOn: Bool
+
+    /// Incremented each time the filter is switched on, so only enabling bounces the icon
+    @State private var enableCount = 0
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            // A custom label (rather than Button(_:systemImage:)) keeps the icon in SwiftUI so
+            // the symbol effect applies in the toolbar
+            Image(systemName: systemImage)
+                .symbolEffect(.bounce, value: enableCount)
         }
-        .tint(isOn.wrappedValue ? Color.primary : Color(uiColor: .tertiaryLabel))
+        .tint(isOn ? Color.primary : Color(uiColor: .tertiaryLabel))
+        // Switching off is quieter: just a quick fade to the muted colour
+        .animation(.easeOut(duration: 0.2), value: isOn)
+        .onChange(of: isOn) { _, newValue in
+            if newValue {
+                enableCount += 1
+            }
+        }
+        .accessibilityLabel(title)
         // Plain buttons don't expose their on/off state, so tell VoiceOver explicitly
-        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
-        .sensoryFeedback(.selection, trigger: isOn.wrappedValue)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isOn)
     }
 }
 

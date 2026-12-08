@@ -122,12 +122,16 @@ struct FeedView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Refresh", systemImage: "arrow.clockwise") {
+                Button {
                     refreshTapCount += 1
                     Task {
                         await refresh()
                     }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .symbolEffect(.bounce, value: refreshTapCount)
                 }
+                .accessibilityLabel("Refresh")
                 .disabled(isLoading)
                 .sensoryFeedback(.impact(weight: .light), trigger: refreshTapCount)
             }

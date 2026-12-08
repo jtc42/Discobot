@@ -179,6 +179,7 @@ struct FeedItemCardView: View {
                 HStack {
                     Image(systemName: isPlayingThisAlbum ? "pause.fill" : "play.fill")
                         .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: playTapCount)
                     Text(isPlayingThisAlbum ? "Pause" : "Play")
                 }
                 .frame(maxWidth: .infinity, minHeight: 18)
