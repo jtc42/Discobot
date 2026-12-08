@@ -248,7 +248,7 @@ struct FeedView: View {
         if item == previousPreviewItem {
             if PreviewPlayer.shared.player.currentItem != nil {
                 // Same item, queue still loaded: just resume rather than restarting from track 1
-                PreviewPlayer.shared.player.play()
+                PreviewPlayer.shared.play()
             } else if previewTask == nil {
                 // Same item but nothing loaded or loading (e.g. after muting, or a station)
                 schedulePreview(for: item)
@@ -272,7 +272,7 @@ struct FeedView: View {
     private func stopPreviews() {
         previewTask?.cancel()
         previewTask = nil
-        PreviewPlayer.shared.player.pause()
+        PreviewPlayer.shared.pause()
         if case .station = previousPreviewItem {
             applicationPlayer.stop()
         }
@@ -286,18 +286,11 @@ struct FeedView: View {
     }
 
     private func resetPreviewPlayer() {
-        PreviewPlayer.shared.player.removeAllItems()
+        PreviewPlayer.shared.removeAllItems()
     }
 
     private func startPreviewQueue(previewUrlStrings: [String]) {
-        resetPreviewPlayer()
-
-        for urlString in previewUrlStrings {
-            if let url = URL(string: urlString) {
-                PreviewPlayer.shared.player.insert(AVPlayerItem(url: url), after: nil)
-            }
-        }
-        PreviewPlayer.shared.player.play()
+        PreviewPlayer.shared.playQueue(urls: previewUrlStrings.compactMap { URL(string: $0) })
     }
 
     private func startPreviewFor(item: MusicPersonalRecommendation.Item) async {
