@@ -279,10 +279,12 @@ struct FeedItemCardView: View {
                                     if let recommendationTitle = recommendationTitle {
                                         Text(recommendationTitle)
                                             .font(Font.system(.caption))
+                                            .lineLimit(1)
                                     }
                                     if let recommendationReason = recommendationReason {
                                         Text(recommendationReason)
                                             .font(.system(.caption2))
+                                            .lineLimit(2)
                                     }
                                 }.foregroundColor(self.secondaryTextColor)
 
@@ -308,9 +310,12 @@ struct FeedItemCardView: View {
                             VStack(alignment: .leading, spacing: 8.0) {
                                 Text(item.title)
                                     .font(Font.system(.headline))
+                                    .lineLimit(2)
                                 Text(item.subtitle)
                                     .font(.system(.subheadline))
+                                    .lineLimit(2)
                             }
+                            // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation)
                             .foregroundColor(self.primaryTextColor)
                             .padding(.top, 8.0)
 
