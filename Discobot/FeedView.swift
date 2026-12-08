@@ -205,8 +205,10 @@ struct FeedView: View {
                             nowPlayingID: $nowPlayingID,
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
-                            // Other cards get a constant so they don't re-render on every progress tick
-                            previewProgress: index == currentIndex ? previewProgress : 0
+                            // Only the card whose item is being previewed gets live progress. Other cards
+                            // get a constant so they don't re-render on every tick, and a newly current card
+                            // doesn't briefly show the previous card's progress before its preview starts.
+                            previewProgress: index == currentIndex && page.item == previousPreviewItem ? previewProgress : 0
                         )
                         .onTapGesture {
                             // Tapping before first page change will unmute
@@ -381,6 +383,15 @@ struct FeedView: View {
     /// Cancels any in-flight preview load and starts a new one for `item`.
     private func schedulePreview(for item: MusicPersonalRecommendation.Item) {
         previewTask?.cancel()
+
+        // Stop the previous item's preview straight away, rather than letting it keep playing
+        // (and driving the progress bar) while the new item's tracks load
+        if case .station = previousPreviewItem {
+            applicationPlayer.stop()
+        }
+        PreviewPlayer.shared.removeAllItems()
+        previewProgress = 0
+
         previousPreviewItem = item
         previewTask = Task {
             await startPreviewFor(item: item)
