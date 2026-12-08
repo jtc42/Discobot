@@ -39,14 +39,21 @@ struct FeedView: View {
     /// Flattened array of feed itemsß
     @State var flatPages: [FeedPage] = []
 
-    /// Page index of the item currently playing in the system player
-    @State var nowPlayingIndex: Int? = nil
+    /// ID of the item currently playing in the system player.
+    /// Tracked by ID rather than page index so it survives filter changes.
+    @State var nowPlayingID: MusicItemID? = nil
     /// Page index of the item currently in view
     @State var currentIndex: Int = 0
 
     @State var previewMuted: Bool = true
     @State var previewProgress: Float = 0
     @State var previewIndex: Int = 0
+
+    /// In-flight task loading/starting a preview. Cancelled whenever a newer preview is requested,
+    /// so a slow track fetch for a previous page can't start playing over the current one.
+    @State private var previewTask: Task<Void, Never>?
+    /// Token for the preview player's periodic time observer
+    @State private var timeObserver: Any?
 
     /// The MusicKit player to use for full system Apple Music playback.
     private let systemPlayer = SystemMusicPlayer.shared
@@ -62,7 +69,7 @@ struct FeedView: View {
 
     // Item currently being previewed
     private var currentPreviewItem: MusicPersonalRecommendation.Item? {
-        if filteredPages.isEmpty || currentIndex > filteredPages.count {
+        if filteredPages.isEmpty || currentIndex >= filteredPages.count {
             return nil
         }
         return filteredPages[currentIndex].item
@@ -85,7 +92,9 @@ struct FeedView: View {
                             Text(errorDescription).bold()
                         } else {
                             Text(LocalizedStringKey("musicTokenRequestError")).bold()
-                            Text(musicTokenRequestError?.description)
+                            if let message = musicTokenRequestError?.description ?? errorMessage {
+                                Text(message)
+                            }
                         }
                         if let errorReason = musicTokenRequestError?.failureReason {
                             Text(errorReason)
@@ -114,9 +123,7 @@ struct FeedView: View {
                 Task {
                     await fetchMusic()
                     if !previewMuted {
-                        if let currentPreviewItem = self.currentPreviewItem {
-                            await startPreviewFor(item: currentPreviewItem)
-                        }
+                        resumeOrStartPreview()
                     }
                 }
             }
@@ -148,13 +155,15 @@ struct FeedView: View {
             PageViewReader { proxy in
                 VPageView(alignment: .top, pageHeight: geometry.size.height * 0.9, spacing: 24, index: $currentIndex) {
                     /// See https://stackoverflow.com/questions/59295206/how-do-you-use-enumerated-with-foreach-in-swiftui
-                    ForEach(Array(zip(filteredPages.indices, filteredPages)), id: \.0) { index, page in
+                    // Identify cards by page ID (not index) so views and artwork aren't reused
+                    // for different items when the filters change
+                    ForEach(Array(filteredPages.enumerated()), id: \.element.id) { index, page in
                         FeedItemCardView(
                             item: page.item,
                             pageIndex: index,
                             recommendationTitle: page.recommendationTitle,
                             recommendationReason: page.recommendationReason,
-                            nowPlayingIndex: $nowPlayingIndex,
+                            nowPlayingID: $nowPlayingID,
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
                             previewProgress: $previewProgress,
@@ -196,23 +205,29 @@ struct FeedView: View {
                 }
                 // When preview mute changes
                 .onChange(of: previewMuted) {
-                    Task {
-                        if previewMuted {
-                            PreviewPlayer.shared.player.pause()
-                        } else {
-                            if let currentPreviewItem = self.currentPreviewItem {
-                                await startPreviewFor(item: currentPreviewItem)
-                            }
-                        }
-                        PreviewPlayer.shared.player.isMuted = previewMuted
+                    PreviewPlayer.shared.player.isMuted = previewMuted
+                    if previewMuted {
+                        stopPreviews()
+                    } else {
+                        resumeOrStartPreview()
                     }
                 }
             }.onAppear {
-                PreviewPlayer.shared.player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0, preferredTimescale: 10), queue: .main) { time in
+                // Only register once; this view is torn down and recreated on reload/retry
+                guard timeObserver == nil else { return }
+                timeObserver = PreviewPlayer.shared.player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { time in
                     guard let item = PreviewPlayer.shared.player.currentItem else {
                         return
                     }
-                    self.previewProgress = min(Float(time.seconds / item.duration.seconds), 1.0)
+                    // Duration is indefinite (NaN) until the item has loaded
+                    let duration = item.duration.seconds
+                    guard duration.isFinite, duration > 0 else { return }
+                    self.previewProgress = min(Float(time.seconds / duration), 1.0)
+                }
+            }.onDisappear {
+                if let timeObserver {
+                    PreviewPlayer.shared.player.removeTimeObserver(timeObserver)
+                    self.timeObserver = nil
                 }
             }
         }
@@ -222,16 +237,44 @@ struct FeedView: View {
         print("Current index changed")
         // If it's the first time the user has changed page, unmute
         initiatePreviews()
-        Task {
-            if !previewMuted {
-                if let currentPreviewItem = self.currentPreviewItem {
-                    // Only change preview if we're actually changing the item to be previewed
-                    if previousPreviewItem == nil || currentPreviewItem != previousPreviewItem {
-                        self.previousPreviewItem = currentPreviewItem
-                        await startPreviewFor(item: currentPreviewItem)
-                    }
-                }
+        if !previewMuted {
+            resumeOrStartPreview()
+        }
+    }
+
+    /// Resumes the existing preview if it's for the current item, otherwise starts a new one.
+    private func resumeOrStartPreview() {
+        guard let item = currentPreviewItem else { return }
+        if item == previousPreviewItem {
+            if PreviewPlayer.shared.player.currentItem != nil {
+                // Same item, queue still loaded: just resume rather than restarting from track 1
+                PreviewPlayer.shared.player.play()
+            } else if previewTask == nil {
+                // Same item but nothing loaded or loading (e.g. after muting, or a station)
+                schedulePreview(for: item)
             }
+            // Otherwise a preview for this item is already loading
+        } else {
+            schedulePreview(for: item)
+        }
+    }
+
+    /// Cancels any in-flight preview load and starts a new one for `item`.
+    private func schedulePreview(for item: MusicPersonalRecommendation.Item) {
+        previewTask?.cancel()
+        previousPreviewItem = item
+        previewTask = Task {
+            await startPreviewFor(item: item)
+        }
+    }
+
+    /// Stops all preview audio, including station previews on the application player.
+    private func stopPreviews() {
+        previewTask?.cancel()
+        previewTask = nil
+        PreviewPlayer.shared.player.pause()
+        if case .station = previousPreviewItem {
+            applicationPlayer.stop()
         }
     }
 
@@ -264,6 +307,8 @@ struct FeedView: View {
             case .album(let album):
                 ApplicationMusicPlayer.shared.stop()
                 let fullAlbum = try await album.with(.tracks)
+                // The user may have moved on while tracks were loading
+                guard !Task.isCancelled else { return }
                 if let tracks = fullAlbum.tracks {
                     let previewUrlStrings = tracks.compactMap {
                         $0.previewAssets?.first?.url?.absoluteString
@@ -274,6 +319,7 @@ struct FeedView: View {
             case .playlist(let playlist):
                 ApplicationMusicPlayer.shared.stop()
                 let fullPlaylist = try await playlist.with(.tracks)
+                guard !Task.isCancelled else { return }
                 if let tracks = fullPlaylist.tracks {
                     let previewUrlStrings = tracks.compactMap {
                         $0.previewAssets?.first?.url?.absoluteString
@@ -289,11 +335,19 @@ struct FeedView: View {
                 // Use application MusicKit player to start radio station
                 applicationPlayer.queue = [station]
                 try await ApplicationMusicPlayer.shared.play()
+                // If we were superseded while the station was starting, stop it again
+                if Task.isCancelled {
+                    applicationPlayer.stop()
+                }
             @unknown default: break
             }
 
         } catch {
-            print("Failed to load item tracks")
+            print("Failed to start preview: \(error)")
+            // Allow a retry of the same item (e.g. by toggling mute) after a failure
+            if !Task.isCancelled {
+                previewTask = nil
+            }
         }
     }
 
@@ -320,9 +374,13 @@ struct FeedView: View {
                 isLoading = false
                 isError = true
                 musicTokenRequestError = error
+                errorMessage = nil
             } catch {
                 isLoading = false
                 isError = true
+                // Clear any stale token error from a previous attempt
+                musicTokenRequestError = nil
+                errorMessage = error.localizedDescription
             }
         default:
             break

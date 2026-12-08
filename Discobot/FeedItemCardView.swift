@@ -18,6 +18,7 @@ struct FeedItemCardView: View {
     // MARK: - Environment
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.displayScale) var displayScale
 
     // MARK: - Initialisation
 
@@ -30,8 +31,8 @@ struct FeedItemCardView: View {
     let recommendationTitle: String?
     let recommendationReason: String?
 
-    /// Binding to the parent view's currently active playbackId
-    @Binding public var nowPlayingIndex: Int?
+    /// Binding to the parent view's currently active item ID
+    @Binding public var nowPlayingID: MusicItemID?
 
     /// Binding to the parent view's currently in-view page index
     @Binding public var currentIndex: Int
@@ -95,7 +96,7 @@ struct FeedItemCardView: View {
 
     /// `true` when this album is currently active (may be paused).
     private var nowPlayingThisAlbum: Bool {
-        return nowPlayingIndex == pageIndex
+        return nowPlayingID == item.id
     }
 
     /// `true` when this album is currently active  and playing
@@ -190,7 +191,7 @@ struct FeedItemCardView: View {
                 // Mute previews now something is actually playing
                 previewMuted = true
                 // Update the shared state for which item is playing
-                nowPlayingIndex = pageIndex
+                nowPlayingID = item.id
             } catch {
                 print("Failed to prepare to play with error: \(error).")
             }
@@ -204,8 +205,9 @@ struct FeedItemCardView: View {
             // Height of VStack is determined by it's children, and the height of the children
             // are in turn determined by the available height set by the frame of this view (measured by GeometryReader)
             VStack(alignment: .leading, spacing: 0.0) {
-                // Get art size from the parent geometry multiplied by display scale
-                let artSize = geometry.size.width * UIScreen().scale
+                // Get art size from the parent geometry multiplied by display scale.
+                // (`UIScreen()` creates a detached screen with scale 1, giving low-res artwork.)
+                let artSize = geometry.size.width * displayScale
                 // Only render stuff inside the card if it's nearby
                 if isNearby {
                     AsyncImage(

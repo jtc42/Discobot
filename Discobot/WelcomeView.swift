@@ -153,9 +153,9 @@ struct WelcomeView: View {
     private func handleButtonPressed() {
         switch musicAuthorizationStatus {
             case .notDetermined:
-                Task {
+                Task { @MainActor in
                     let musicAuthorizationStatus = await MusicAuthorization.request()
-                    await update(with: musicAuthorizationStatus)
+                    update(with: musicAuthorizationStatus)
                 }
             case .denied:
                 if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
