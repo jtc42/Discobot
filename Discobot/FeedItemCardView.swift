@@ -382,18 +382,13 @@ struct FeedItemCardView: View {
 
                             // Recommendation info
                             HStack {
-                                VStack(alignment: .leading, spacing: 6.0) {
-                                    if let recommendationTitle = recommendationTitle {
-                                        Text(recommendationTitle)
-                                            .font(Font.system(.caption))
-                                            .lineLimit(1)
-                                    }
-                                    if let recommendationReason = recommendationReason {
-                                        Text(recommendationReason)
-                                            .font(.system(.caption2))
-                                            .lineLimit(2)
-                                    }
-                                }.foregroundColor(self.secondaryTextColor)
+                                // Just the group name, on one line, so the layout is consistent across cards
+                                if let recommendationTitle = recommendationTitle {
+                                    Text(recommendationTitle)
+                                        .font(Font.system(.caption))
+                                        .lineLimit(1)
+                                        .foregroundColor(self.secondaryTextColor)
+                                }
 
                                 Spacer()
 
