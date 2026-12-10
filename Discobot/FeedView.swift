@@ -504,40 +504,56 @@ struct FeedView: View {
     }
 
     private func fetchMusic() async {
+        #if DEBUG
+        // Development builds can load a canned feed instead (see SampleFeed)
+        if SampleFeed.isEnabled {
+            await loadFeed { try SampleFeed.load() }
+            return
+        }
+        #endif
+
         // Request permission
-        let status = await MusicAuthorization.request()
+        guard await MusicAuthorization.request() == .authorized else { return }
 
-        switch status {
-        case .authorized:
-            // Request -> Response
-            do {
-                isLoading = true
-                var request = MusicPersonalRecommendationsRequest()
-                // Further batches are loaded on demand by loadMoreIfNeeded()
-                request.limit = 25
-                request.offset = 0
+        await loadFeed {
+            var request = MusicPersonalRecommendationsRequest()
+            // Further batches are loaded on demand by loadMoreIfNeeded()
+            request.limit = 25
+            request.offset = 0
+            return try await request.response().recommendations
+        }
 
-                let result = try await request.response()
-                recommendationsBatch = result.recommendations
-                flatPages = flattenRecommendations(recommendations: result.recommendations)
-                focusPreviews()
+        #if DEBUG
+        if SampleFeed.shouldCapture {
+            await SampleFeed.capture()
+        }
+        #endif
+    }
 
-                isLoading = false
-                isError = false
-            } catch let error as MusicTokenRequestError {
-                isLoading = false
-                isError = true
-                musicTokenRequestError = error
-                errorMessage = nil
-            } catch {
-                isLoading = false
-                isError = true
-                // Clear any stale token error from a previous attempt
-                musicTokenRequestError = nil
-                errorMessage = error.localizedDescription
-            }
-        default:
-            break
+    /// Loads recommendations from `source` into the feed, showing the loading and error states.
+    private func loadFeed(
+        from source: () async throws -> MusicItemCollection<MusicPersonalRecommendation>
+    ) async {
+        do {
+            isLoading = true
+            let recommendations = try await source()
+            recommendationsBatch = recommendations
+            flatPages = flattenRecommendations(recommendations: recommendations)
+            focusPreviews()
+
+            isLoading = false
+            isError = false
+        } catch let error as MusicTokenRequestError {
+            isLoading = false
+            isError = true
+            musicTokenRequestError = error
+            errorMessage = nil
+        } catch {
+            isLoading = false
+            isError = true
+            // Clear any stale token error from a previous attempt
+            musicTokenRequestError = nil
+            errorMessage = error.localizedDescription
         }
     }
 

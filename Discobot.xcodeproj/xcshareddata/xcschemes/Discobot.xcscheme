@@ -54,6 +54,10 @@
             argument = "-DebugWelcomeStatus notDetermined"
             isEnabled = "NO">
          </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-CaptureSampleFeed YES"
+            isEnabled = "NO">
+         </CommandLineArgument>
       </CommandLineArguments>
    </LaunchAction>
    <ProfileAction

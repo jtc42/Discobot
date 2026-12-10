@@ -215,7 +215,11 @@ struct WelcomeView: View {
             switch UserDefaults.standard.string(forKey: "DebugWelcomeStatus") {
             case "notDetermined": authorizationStatus = .notDetermined
             case "denied": authorizationStatus = .denied
-            default: break
+            default:
+                // The sample feed needs no Apple Music access, so skip the welcome screen
+                if SampleFeed.isEnabled {
+                    authorizationStatus = .authorized
+                }
             }
             #endif
             musicAuthorizationStatus = authorizationStatus
