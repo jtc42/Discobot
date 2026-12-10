@@ -92,6 +92,17 @@ final class PreviewCache {
     }
 
     private nonisolated static func fetchPreviewURLs(for item: Item) async throws -> [URL] {
+        #if DEBUG
+        // The sample feed carries its own preview links, as looking up tracks needs Apple Music access
+        if SampleFeed.isEnabled {
+            return SampleFeed.previewURLs(for: item.id)
+        }
+        #endif
+        return try await fetchCatalogPreviewURLs(for: item)
+    }
+
+    /// Looks up the preview links for an album's or playlist's tracks in the Apple Music catalog.
+    nonisolated static func fetchCatalogPreviewURLs(for item: Item) async throws -> [URL] {
         let tracks: MusicItemCollection<Track>?
         switch item {
         case .album(let album):

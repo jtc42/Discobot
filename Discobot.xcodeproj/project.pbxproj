@@ -25,6 +25,7 @@
 		5DA37A9D30C8C36D00B02AA3 /* View+Shake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9C30C8C36D00B02AA3 /* View+Shake.swift */; };
 		5DA37A9F30CB599D00B02AA3 /* SampleFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */; };
 		5DA37AA130CB5A0800B02AA3 /* SampleFeed.json in Resources */ = {isa = PBXBuildFile; fileRef = 5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */; };
+		5DA37AA330CB5D7F00B02AA3 /* SamplePreviews.json in Resources */ = {isa = PBXBuildFile; fileRef = 5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */; };
 		5DCDE0DF29BCF3AA00AA3287 /* DiscobotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */; };
 		5DCDE0E129BCF3AA00AA3287 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */; };
 		5DCDE0E329BCF3AB00AA3287 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E229BCF3AB00AA3287 /* Assets.xcassets */; };
@@ -50,7 +51,8 @@
 		5DA37A9A30C8BF0800B02AA3 /* FeedBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedBackgroundView.swift; sourceTree = "<group>"; };
 		5DA37A9C30C8C36D00B02AA3 /* View+Shake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "View+Shake.swift"; sourceTree = "<group>"; };
 		5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleFeed.swift; sourceTree = "<group>"; };
-		5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */ = {isa = PBXFileReference; path = SampleFeed.json; sourceTree = "<group>"; };
+		5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SampleFeed.json; sourceTree = "<group>"; };
+		5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SamplePreviews.json; sourceTree = "<group>"; };
 		5DCDE0DB29BCF3AA00AA3287 /* Discobot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Discobot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscobotApp.swift; sourceTree = "<group>"; };
 		5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 			children = (
 				5DCDE0E529BCF3AB00AA3287 /* Preview Assets.xcassets */,
 				5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */,
+				5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */,
 			);
 			path = "Preview Content";
 			sourceTree = "<group>";
@@ -212,6 +215,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5DA37AA330CB5D7F00B02AA3 /* SamplePreviews.json in Resources */,
 				5DCDE0E629BCF3AB00AA3287 /* Preview Assets.xcassets in Resources */,
 				5D92622E29C75B7700C9DD2C /* Localizable.strings in Resources */,
 				5DCDE0E329BCF3AB00AA3287 /* Assets.xcassets in Resources */,
@@ -399,7 +403,6 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -435,7 +438,6 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
