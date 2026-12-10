@@ -12,6 +12,9 @@ struct ContentView: View {
     @State var playlistsOn = UserDefaults.standard.valueExists(forKey: "playlistsOn") ? UserDefaults.standard.bool(forKey: "playlistsOn") : true
     @State var stationsOn = UserDefaults.standard.valueExists(forKey: "stationsOn") ? UserDefaults.standard.bool(forKey: "stationsOn") : false
 
+    /// Whether the system shows a vertical bar here (e.g. on iPhone Duo) rather than horizontal bars
+    @State private var usesVerticalBar = false
+
     var body: some View {
         NavigationStack {
             FeedView(
@@ -20,7 +23,9 @@ struct ContentView: View {
                 stationsOn: $stationsOn
             )
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
+                // With a vertical bar, bottom-bar items sit at its bottom end, keeping the filters
+                // apart from Refresh at the top. Elsewhere they stay in the top-trailing corner.
+                ToolbarItemGroup(placement: usesVerticalBar ? .bottomBar : .primaryAction) {
                     FilterButton(title: "Albums", systemImage: "square.stack", isOn: $albumsOn)
                     FilterButton(title: "Playlists", systemImage: "music.note.list", isOn: $playlistsOn)
                     FilterButton(title: "Stations", systemImage: "dot.radiowaves.left.and.right", isOn: $stationsOn)
@@ -36,8 +41,29 @@ struct ContentView: View {
         .onChange(of: stationsOn) {
             UserDefaults.standard.set(stationsOn, forKey: "stationsOn")
         }
+        .background {
+            if #available(iOS 27.1, *) {
+                VerticalBarObserver(usesVerticalBar: $usesVerticalBar)
+            }
+        }
         // Display the welcome view when appropriate.
         .welcomeSheet()
+    }
+}
+
+/// Reports whether the system places toolbars in a vertical bar in the current context.
+@available(iOS 27.1, *)
+private struct VerticalBarObserver: View {
+    @Binding var usesVerticalBar: Bool
+
+    /// The vertical bar's edge, or nil where the system uses horizontal bars
+    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+
+    var body: some View {
+        Color.clear
+            .onChange(of: toolbarVerticalEdge != nil, initial: true) { _, usesVerticalBar in
+                self.usesVerticalBar = usesVerticalBar
+            }
     }
 }
 
