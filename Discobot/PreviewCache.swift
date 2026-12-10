@@ -1,5 +1,6 @@
 import Foundation
 import MusicKit
+import Observation
 
 /// Resolves and caches preview audio for feed items, so moving between cards starts playback quickly.
 ///
@@ -8,7 +9,10 @@ import MusicKit
 /// - **First-track audio** for items near the current card, downloaded to disk so playback can start
 ///   from a local file rather than waiting on the network. Later tracks still stream, and are
 ///   buffered by `AVQueuePlayer` while the first one plays.
+///
+/// Observable so views showing track counts update as preview URLs arrive.
 @MainActor
+@Observable
 final class PreviewCache {
     typealias Item = MusicPersonalRecommendation.Item
 
@@ -17,14 +21,14 @@ final class PreviewCache {
     /// Resolved preview URLs, keyed by item ID
     private var urlsByItem: [MusicItemID: [URL]] = [:]
     /// In-flight URL lookups, so concurrent requests for the same item share a single fetch
-    private var urlTasks: [MusicItemID: Task<[URL], Error>] = [:]
+    @ObservationIgnored private var urlTasks: [MusicItemID: Task<[URL], Error>] = [:]
     /// Downloaded first-track audio files, keyed by item ID
-    private var localAudioByItem: [MusicItemID: URL] = [:]
+    @ObservationIgnored private var localAudioByItem: [MusicItemID: URL] = [:]
     /// In-flight first-track downloads, keyed by item ID
-    private var downloadTasks: [MusicItemID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var downloadTasks: [MusicItemID: Task<Void, Never>] = [:]
 
     /// Directory holding downloaded preview audio
-    private let directory: URL
+    @ObservationIgnored private let directory: URL
 
     private init() {
         directory = FileManager.default.temporaryDirectory

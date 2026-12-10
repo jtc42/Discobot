@@ -97,6 +97,7 @@ struct FeedView: View {
             if isLoading || musicAuthorizationStatus == nil {
                 GeometryReader { geometry in
                     FeedPlaceholderView(
+                        cardWidth: cardWidth(forAvailable: geometry.size),
                         cardHeight: cardHeight(forAvailableHeight: geometry.size.height),
                         cardSpacing: cardSpacing,
                         topInset: edgeEffectClearance
@@ -171,6 +172,7 @@ struct FeedView: View {
 
     private var mainFeedView: some View {
         GeometryReader { geometry in
+            let cardWidth = cardWidth(forAvailable: geometry.size)
             let cardHeight = cardHeight(forAvailableHeight: geometry.size.height)
             let pageStride = cardHeight + cardSpacing
             let pages = filteredPages
@@ -192,7 +194,7 @@ struct FeedView: View {
                             onNextCard: { scrollToCard(at: index + 1, in: pages) },
                             onPreviousCard: { scrollToCard(at: index - 1, in: pages) }
                         )
-                        .frame(height: cardHeight)
+                        .frame(width: cardWidth, height: cardHeight)
                         // A quick wobble when the deck is shuffled. Applied to the card itself, inside the
                         // scroll transition, so the depth effect stays outermost and keeps updating.
                         .keyframeAnimator(initialValue: 0.0, trigger: shuffleCount) { [reduceMotion] content, angle in
@@ -239,7 +241,6 @@ struct FeedView: View {
             // Snap to exactly one card per swipe, however hard the flick, like a paged feed
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, 12, for: .scrollContent)
             .contentMargins(.top, edgeEffectClearance, for: .scrollContent)
             // Room below the last card so it can still settle at the top
             .contentMargins(.bottom, geometry.size.height - cardHeight - edgeEffectClearance, for: .scrollContent)
@@ -355,6 +356,18 @@ struct FeedView: View {
     private func cardHeight(forAvailableHeight height: CGFloat) -> CGFloat {
         height * 0.9 - edgeEffectClearance * 2
     }
+
+    /// Cards fill the width (less the side margins) up to a cap, so large displays get a
+    /// well-proportioned card rather than a huge one. Wide windows allow wider cards, which lay
+    /// their artwork and info side by side. The available size already excludes safe areas such as
+    /// the vertical toolbar, and cards are centred within it.
+    private func cardWidth(forAvailable size: CGSize) -> CGFloat {
+        let maxWidth: CGFloat = size.width > size.height ? 900 : 560
+        return max(min(size.width - Self.cardSideMargin * 2, maxWidth), 0)
+    }
+
+    /// Minimum space either side of a card
+    private static let cardSideMargin: CGFloat = 12
 
     /// Explanation and suggested fix for the current error
     private var errorDetails: String {

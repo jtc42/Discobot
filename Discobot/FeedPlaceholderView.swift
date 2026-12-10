@@ -3,6 +3,7 @@ import SwiftUI
 /// Placeholder cards shown while the feed loads, laid out like the real feed (current card plus
 /// the peeking next one) so the content appears in place rather than jumping in.
 struct FeedPlaceholderView: View {
+    let cardWidth: CGFloat
     let cardHeight: CGFloat
     let cardSpacing: CGFloat
     let topInset: CGFloat
@@ -15,11 +16,11 @@ struct FeedPlaceholderView: View {
         Color.clear
             .overlay(alignment: .top) {
                 VStack(spacing: cardSpacing) {
-                    // The first layout pass can report a tiny height, so never go negative
+                    // The first layout pass can report a tiny size, so never go negative
                     PlaceholderCard(height: max(cardHeight, 0))
                     PlaceholderCard(height: max(cardHeight, 0))
                 }
-                .padding(.horizontal, 12)
+                .frame(width: max(cardWidth, 0))
                 .padding(.top, topInset)
                 // Keep layout out of the pulse's animated transactions, so when the real size arrives
                 // the cards snap into place rather than visibly growing into each other
@@ -82,6 +83,6 @@ private struct PlaceholderCard: View {
 }
 
 #Preview {
-    FeedPlaceholderView(cardHeight: 680, cardSpacing: 14, topInset: 12)
+    FeedPlaceholderView(cardWidth: 378, cardHeight: 680, cardSpacing: 14, topInset: 12)
         .background(.black)
 }

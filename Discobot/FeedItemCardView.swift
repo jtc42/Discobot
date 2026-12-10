@@ -312,131 +312,42 @@ struct FeedItemCardView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            // Height of VStack is determined by it's children, and the height of the children
-            // are in turn determined by the available height set by the frame of this view (measured by GeometryReader)
-            VStack(alignment: .leading, spacing: 0.0) {
-                // Only render stuff inside the card if it's nearby
+            let metrics = CardMetrics(size: geometry.size)
+
+            ZStack(alignment: .topLeading) {
+                // Only render the card's content if it's nearby
                 if isNearby {
-                    // Use MusicKit's ArtworkImage rather than AsyncImage: some artwork (e.g. personal
-                    // mixes like "Get Up Mix") uses URLs only MusicKit can load. It also handles
-                    // display scale and shows the artwork's background colour while loading.
-                    Group {
-                        if let artwork = item.artwork {
-                            ArtworkImage(artwork, width: geometry.size.width, height: geometry.size.width)
-                        } else {
-                            Rectangle().fill(cardColour)
-                        }
-                    }
-                    .frame(width: geometry.size.width, height: geometry.size.width)
-                    .background(cardColour)
-                    // Decorative for VoiceOver: the card's text already names the item
-                    .accessibilityHidden(true)
-                    // Marks the card whose item is actively playing in Apple Music, so it's easy to find
-                    // again. Hidden once Apple Music pauses, e.g. when previews take the audio back.
-                    .overlay(alignment: .topLeading) {
-                        if isPlayingThisAlbum {
-                            nowPlayingBadge
-                                .padding(12)
-                                .transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity))
-                        }
-                    }
-                    .animation(.spring(duration: 0.35, bounce: 0.3), value: isPlayingThisAlbum)
-                    .overlay(alignment: .topTrailing) {
-                        Button(action: {
-                            muteTapCount += 1
-                            previewMuted = !previewMuted
-                        }) {
-                            Image(systemName: previewMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                // Morph between muted and unmuted rather than swapping instantly
-                                .contentTransition(.symbolEffect(.replace))
-                                // Pulse the waves while this card's preview is audible
-                                .symbolEffect(.variableColor.iterative, isActive: isPreviewAudible && !reduceMotion)
-                                .animation(.default, value: previewMuted)
-                                .frame(width: 20, height: 20)
-                                .padding(8)
-                                .foregroundStyle(.white)
-                        }
-                        .buttonStyle(.plain)
-                        // A single glass circle, lightly darkened so the white icon stays legible on light artwork
-                        .glassEffect(.regular.tint(.black.opacity(0.25)).interactive(), in: .circle)
-                        .accessibilityLabel(previewMuted ? "Unmute previews" : "Mute previews")
-                        .sensoryFeedback(.impact(weight: .light), trigger: muteTapCount)
-                        .padding(12)
-                    }
-
-                    // Everything other than album art
-                    ZStack {
-                        // Only show gradient if page is in view
-                        if !reduceMotion {
-                            FluidGradient(blobs: self.backgroundGradientColors,
-                                          // Faster animation if this card is active and the preview is unmuted
-                                          speed: currentIndex == pageIndex && !previewMuted ? 0.4 : 0.1,
-                                          blur: 0.85)
-                                .ignoresSafeArea()
-                                .accessibilityHidden(true)
-                        }
-
-                        VStack(alignment: .leading, spacing: 16.0) {
-                            // Preview progress
-                            previewProgressView
-
-                            // Recommendation info
-                            HStack {
-                                // Just the group name, on one line, so the layout is consistent across cards
-                                if let recommendationTitle = recommendationTitle {
-                                    Text(recommendationTitle)
-                                        .font(Font.system(.caption))
-                                        .lineLimit(1)
-                                        .foregroundColor(self.secondaryTextColor)
-                                }
-
-                                Spacer()
-
-                                Text(itemTypeName)
-                                    .font(Font.system(.caption).bold())
-                                    .foregroundColor(self.secondaryTextColor)
-                            }
-                            // Read as part of the item summary below
+                    // The animated gradient fills the whole card, behind the artwork and info
+                    if !reduceMotion {
+                        FluidGradient(blobs: self.backgroundGradientColors,
+                                      // Faster animation if this card is active and the preview is unmuted
+                                      speed: currentIndex == pageIndex && !previewMuted ? 0.4 : 0.1,
+                                      blur: 0.85)
                             .accessibilityHidden(true)
-
-                            // Item info
-                            VStack(alignment: .leading, spacing: 8.0) {
-                                Text(item.title)
-                                    .font(Font.system(.headline))
-                                    .lineLimit(2)
-                                if let subtitle = item.subtitle {
-                                    Text(subtitle)
-                                        .font(.system(.subheadline))
-                                        .lineLimit(2)
-                                }
-                            }
-                            // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
-                            // and large text sizes may shrink slightly to fit the fixed-height card
-                            .minimumScaleFactor(0.8)
-                            .foregroundColor(self.primaryTextColor)
-                            .padding(.top, 8.0)
-                            // One VoiceOver element for the whole card's description, with card navigation
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(accessibilitySummary)
-                            .accessibilityAction(named: "Next card", onNextCard)
-                            .accessibilityAction(named: "Previous card", onPreviousCard)
-
-                            // Push all remaining content to the bottom of the available space
-                            Spacer()
-
-                        }.padding([.horizontal], 20.0)
-                        VStack {
-                            // Push primary buttons to bottom
-                            Spacer()
-                            primaryButtons.frame(maxWidth: .infinity, alignment: .center)
-                        }.padding([.horizontal, .bottom], 20.0)
                     }
-                    // Lock height as the difference between the artwork height and the full available height
-                    .frame(width: geometry.size.width, height: geometry.size.height - geometry.size.width, alignment: .topLeading)
-                    // Apply a gradient background to the bottom half of the card
-                    .background(cardColour)
+
+                    if metrics.isHorizontal {
+                        // Wide cards: full-height artwork on the left, info on the right
+                        HStack(spacing: 0) {
+                            artworkView(side: metrics.artworkSide)
+                            infoPanel
+                        }
+                    } else {
+                        // Tall cards: artwork on top (inset and centred if there isn't room for it to
+                        // span the full width), info below
+                        VStack(spacing: 0) {
+                            artworkView(side: metrics.artworkSide)
+                                .clipShape(.rect(cornerRadius: metrics.artworkIsInset ? 18 : 0, style: .continuous))
+                                .shadow(color: .black.opacity(0.20), radius: 15, x: 0, y: 7)
+                                .padding(.top, metrics.artworkIsInset ? CardMetrics.artworkInset : 0)
+                                .frame(maxWidth: .infinity)
+                            infoPanel
+                        }
+                    }
                 }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            .background(cardColour)
             // Continuous ("squircle") corners, matching the system's own rounded shapes
             .clipShape(.rect(cornerRadius: cardCornerRadius, style: .continuous))
             // A faint light edge defines the card against the dark background without a hard grey outline
@@ -448,5 +359,160 @@ struct FeedItemCardView: View {
         }
         // Cards have a fixed height, so cap text at the first accessibility size to keep content fitting
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    /// Square artwork with the Now Playing badge and mute button overlaid.
+    private func artworkView(side: CGFloat) -> some View {
+        // Use MusicKit's ArtworkImage rather than AsyncImage: some artwork (e.g. personal
+        // mixes like "Get Up Mix") uses URLs only MusicKit can load. It also handles
+        // display scale and shows the artwork's background colour while loading.
+        Group {
+            if let artwork = item.artwork {
+                ArtworkImage(artwork, width: side, height: side)
+            } else {
+                Rectangle().fill(cardColour)
+            }
+        }
+        .frame(width: side, height: side)
+        .background(cardColour)
+        // Decorative for VoiceOver: the card's text already names the item
+        .accessibilityHidden(true)
+        // Marks the card whose item is actively playing in Apple Music, so it's easy to find
+        // again. Hidden once Apple Music pauses, e.g. when previews take the audio back.
+        .overlay(alignment: .topLeading) {
+            if isPlayingThisAlbum {
+                nowPlayingBadge
+                    .padding(12)
+                    .transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35, bounce: 0.3), value: isPlayingThisAlbum)
+        .overlay(alignment: .topTrailing) {
+            muteButton
+                .padding(12)
+        }
+    }
+
+    private var muteButton: some View {
+        Button(action: {
+            muteTapCount += 1
+            previewMuted = !previewMuted
+        }) {
+            Image(systemName: previewMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                // Morph between muted and unmuted rather than swapping instantly
+                .contentTransition(.symbolEffect(.replace))
+                // Pulse the waves while this card's preview is audible
+                .symbolEffect(.variableColor.iterative, isActive: isPreviewAudible && !reduceMotion)
+                .animation(.default, value: previewMuted)
+                .frame(width: 20, height: 20)
+                .padding(8)
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
+        // A single glass circle, lightly darkened so the white icon stays legible on light artwork
+        .glassEffect(.regular.tint(.black.opacity(0.25)).interactive(), in: .circle)
+        .accessibilityLabel(previewMuted ? "Unmute previews" : "Mute previews")
+        .sensoryFeedback(.impact(weight: .light), trigger: muteTapCount)
+    }
+
+    /// Progress, recommendation info, title and artist, with the buttons pinned to the bottom.
+    /// Fills whatever space the artwork leaves.
+    private var infoPanel: some View {
+        VStack(alignment: .leading, spacing: 16.0) {
+            // Preview progress
+            previewProgressView
+
+            // Recommendation info
+            HStack {
+                // Just the group name, on one line, so the layout is consistent across cards
+                if let recommendationTitle = recommendationTitle {
+                    Text(recommendationTitle)
+                        .font(Font.system(.caption))
+                        .lineLimit(1)
+                        .foregroundColor(self.secondaryTextColor)
+                }
+
+                Spacer()
+
+                Text(itemTypeName)
+                    .font(Font.system(.caption).bold())
+                    .foregroundColor(self.secondaryTextColor)
+            }
+            // Read as part of the item summary below
+            .accessibilityHidden(true)
+
+            // Centre the item info between the header and the buttons
+            Spacer(minLength: 8.0)
+
+            // Item info
+            VStack(alignment: .leading, spacing: 8.0) {
+                Text(item.title)
+                    .font(Font.system(.headline))
+                    .lineLimit(2)
+                if let subtitle = item.subtitle {
+                    Text(subtitle)
+                        .font(.system(.subheadline))
+                        .lineLimit(2)
+                }
+            }
+            // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
+            // and large text sizes may shrink slightly to fit the fixed-height card
+            .minimumScaleFactor(0.8)
+            .foregroundColor(self.primaryTextColor)
+            // One VoiceOver element for the whole card's description, with card navigation
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilitySummary)
+            .accessibilityAction(named: "Next card", onNextCard)
+            .accessibilityAction(named: "Previous card", onPreviousCard)
+
+            Spacer(minLength: 0)
+
+            primaryButtons
+        }
+        .padding([.horizontal, .bottom], 20.0)
+        // Cap the panel's height so the info stays together on very tall or wide cards, centred in
+        // whatever space is left beside or below the artwork
+        .frame(maxWidth: .infinity, maxHeight: CardMetrics.maxInfoHeight, alignment: .topLeading)
+        .frame(maxHeight: .infinity)
+    }
+}
+
+/// How a card arranges its artwork and info for the space it's given. Decided purely from the
+/// card's own size (not the device or orientation), so cards adapt to any window size.
+private struct CardMetrics {
+    /// Height the info panel needs below the artwork (progress, text, buttons)
+    static let minInfoHeight: CGFloat = 260
+    /// Tallest the info panel grows before it's centred in the extra space
+    static let maxInfoHeight: CGFloat = 360
+    /// Width the info panel needs beside the artwork in the wide layout
+    static let minInfoWidth: CGFloat = 280
+    /// Margin around inset artwork
+    static let artworkInset: CGFloat = 20
+
+    /// Artwork beside the info (wide cards) rather than above it
+    let isHorizontal: Bool
+    /// Side length of the square artwork
+    let artworkSide: CGFloat
+    /// Artwork is smaller than the card's width, so it's inset rather than edge to edge
+    let artworkIsInset: Bool
+
+    init(size: CGSize) {
+        if size.width - size.height >= Self.minInfoWidth {
+            // Wide: full-height artwork still leaves room for the info alongside
+            isHorizontal = true
+            artworkSide = size.height
+            artworkIsInset = false
+        } else if size.height - size.width >= Self.minInfoHeight {
+            // Tall: full-width artwork still leaves room for the info below
+            isHorizontal = false
+            artworkSide = size.width
+            artworkIsInset = false
+        } else {
+            // Compact: shrink the artwork so the info fits below it
+            isHorizontal = false
+            artworkSide = max(min(size.width - Self.artworkInset * 2,
+                                  size.height - Self.minInfoHeight - Self.artworkInset), 0)
+            artworkIsInset = true
+        }
     }
 }
