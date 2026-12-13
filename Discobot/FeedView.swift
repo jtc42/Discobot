@@ -199,7 +199,7 @@ struct FeedView: View {
                     // Identify cards by page ID (not index) so views and artwork aren't reused
                     // for different items when the filters change
                     ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                        FeedItemCardView(
+                        FeedItemView(
                             item: page.item,
                             pageIndex: index,
                             recommendationTitle: page.recommendationTitle,

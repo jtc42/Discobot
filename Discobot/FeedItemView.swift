@@ -1,5 +1,5 @@
 //
-//  AlbumCardView.swift
+//  FeedItemView.swift
 //  Discobot
 //
 //  Created by Joel Collins on 19/03/2023.
@@ -9,7 +9,7 @@ import AVFoundation
 import MusicKit
 import SwiftUI
 
-struct FeedItemCardView: View {
+struct FeedItemView: View {
     // MARK: - Environment
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -577,7 +577,7 @@ private struct SampleItemPreview: View {
 
     var body: some View {
         if let page = try? SampleFeed.load().first, let item = page.items.first {
-            FeedItemCardView(
+            FeedItemView(
                 item: item,
                 pageIndex: 0,
                 recommendationTitle: page.title,
