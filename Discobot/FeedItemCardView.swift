@@ -396,7 +396,8 @@ struct FeedItemCardView: View {
             }
         }
         .animation(.spring(duration: 0.35, bounce: 0.3), value: isPlayingThisAlbum)
-        .overlay(alignment: .topTrailing) {
+        // Bottom corner, as Apple's own playlist artwork puts its logo at the top
+        .overlay(alignment: .bottomTrailing) {
             muteButton
                 .padding(12)
         }
