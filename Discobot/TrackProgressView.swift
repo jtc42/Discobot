@@ -41,7 +41,7 @@ struct TrackProgressView: View {
 
     private func segment(fill: CGFloat) -> some View {
         Capsule()
-            .fill(color.opacity(0.3))
+            .fill(color.opacity(0.45))
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
                     Capsule()

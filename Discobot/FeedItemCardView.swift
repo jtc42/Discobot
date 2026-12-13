@@ -64,7 +64,8 @@ struct FeedItemCardView: View {
     }
 
     var secondaryTextColor: Color {
-        return Color(item.artwork?.tertiaryTextColor ?? UIColor.gray.cgColor)
+        // The tertiary colour is too faint for small text against the gradient background
+        return Color(item.artwork?.secondaryTextColor ?? UIColor.gray.cgColor)
     }
 
     // MARK: - Display state
@@ -249,7 +250,7 @@ struct FeedItemCardView: View {
             .foregroundStyle(secondaryTextColor)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         } else {
-            TrackProgressView(state: trackProgress, color: secondaryTextColor)
+            TrackProgressView(state: trackProgress, color: primaryTextColor)
                 // Pad the tap target
                 .padding(.vertical, 16)
                 .contentShape(Rectangle())
