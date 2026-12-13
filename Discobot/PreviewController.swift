@@ -12,6 +12,7 @@ final class PreviewController {
 
     /// Playback position within the current item's preview tracks
     private(set) var playback = TrackProgress()
+    private(set) var isPlaying = false
     /// The item previews are focused on: the card the feed has settled on
     private(set) var currentItem: Item?
     /// Whether previews are audible (the inverse of the feed's mute state)
@@ -65,6 +66,7 @@ final class PreviewController {
         }
 
         if item?.id != currentItem?.id {
+            isPlaying = false
             currentItem = item
             playback = TrackProgress()
         }
@@ -206,18 +208,23 @@ final class PreviewController {
     private func stopProgressUpdates() {
         progressTask?.cancel()
         progressTask = nil
+        isPlaying = false
     }
 
     private func updateProgress() {
         var newPlayback = TrackProgress()
         if case .station = currentItem {
             // Stations are live and have no tracks, so they keep the empty default
-        } else if let channel = player.currentChannel {
+            isPlaying = stationPlayer.state.playbackStatus == .playing
+        } else if let channel = player.currentChannel, currentItem?.id == player.currentID {
+            isPlaying = channel.isAudioPlaying
             newPlayback = TrackProgress(
                 index: channel.trackIndex,
                 count: channel.trackCount,
                 progress: channel.progress
             )
+        } else {
+            isPlaying = false
         }
         // Avoid needless observation updates
         if newPlayback != playback {

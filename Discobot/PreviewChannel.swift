@@ -58,6 +58,10 @@ final class PreviewChannel {
         }
     }
 
+    var isAudioPlaying: Bool {
+        player.timeControlStatus == .playing && mixVolume > 0
+    }
+
     /// Progress through the current preview track, from 0 to 1
     var progress: Float {
         guard let item = player.currentItem else { return 0 }

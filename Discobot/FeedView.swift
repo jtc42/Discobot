@@ -201,6 +201,7 @@ struct FeedView: View {
                             currentIndex: $currentIndex,
                             previewMuted: $previewMuted,
                             trackProgress: trackProgress(for: page, at: index),
+                            isPreviewPlaying: index == currentIndex && page.item == previews.currentItem && previews.isPlaying,
                             onNextCard: { scrollToCard(at: index + 1, in: pages) },
                             onPreviousCard: { scrollToCard(at: index - 1, in: pages) }
                         )

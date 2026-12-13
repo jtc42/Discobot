@@ -45,6 +45,7 @@ struct FeedItemView: View {
     /// Preview player progress. A plain value (not a binding) so that only the current card,
     /// which receives the live value, re-renders as playback progresses.
     let trackProgress: TrackProgress
+    var isPreviewPlaying = false
 
     /// Move the feed to the next or previous card (used by VoiceOver actions)
     var onNextCard: () -> Void = {}
@@ -234,7 +235,12 @@ struct FeedItemView: View {
             .foregroundStyle(palette.secondary)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         } else {
-            TrackProgressView(state: trackProgress, color: palette.primary, trackColor: palette.progressTrack)
+            TrackProgressView(
+                state: trackProgress,
+                color: palette.primary,
+                trackColor: palette.progressTrack,
+                isPlaying: isPreviewAudible && isPreviewPlaying
+            )
                 // Pad the tap target
                 .padding(.vertical, 16)
                 .contentShape(Rectangle())
@@ -328,18 +334,19 @@ struct FeedItemView: View {
             Group {
                 // Only render the page's content if it's nearby
                 if isNearby {
+                    let palette = ArtworkPalette(artwork: item.artwork, colorScheme: colorScheme).foreground
                     if layout.isHorizontal {
                         // Wide pages: artwork on the left, info alongside
                         HStack(spacing: ItemLayout.spacing) {
-                            artworkView(side: layout.artworkSide)
-                            infoPanel(showsDetails: layout.showsDetails)
+                            artworkView(side: layout.artworkSide, haloColor: palette.playFill)
+                            infoPanel(showsDetails: layout.showsDetails, palette: palette)
                                 .frame(width: layout.infoSize.width, height: layout.infoSize.height)
                         }
                     } else {
                         // Tall pages: artwork on top, info below
                         VStack(spacing: 0) {
-                            artworkView(side: layout.artworkSide)
-                            infoPanel(showsDetails: layout.showsDetails)
+                            artworkView(side: layout.artworkSide, haloColor: palette.playFill)
+                            infoPanel(showsDetails: layout.showsDetails, palette: palette)
                                 .frame(width: layout.infoSize.width, height: layout.infoSize.height)
                         }
                     }
@@ -353,7 +360,7 @@ struct FeedItemView: View {
     }
 
     /// Square artwork under a sheet of Liquid Glass, with the Now Playing badge and mute button overlaid.
-    private func artworkView(side: CGFloat) -> some View {
+    private func artworkView(side: CGFloat, haloColor: Color) -> some View {
         let shape = RoundedRectangle(cornerRadius: ItemLayout.artworkCornerRadius, style: .continuous)
 
         // Use MusicKit's ArtworkImage rather than AsyncImage: some artwork (e.g. personal
@@ -390,6 +397,14 @@ struct FeedItemView: View {
         // glass's edge highlights and flexing when touched. (Glass laid over the artwork instead
         // blurs the whole image.)
         .glassEffect(.clear.interactive(), in: shape)
+        .background {
+            ArtworkPlaybackHalo(
+                shape: shape,
+                color: haloColor,
+                isPlaying: isPlayingThisAlbum || (isPreviewAudible && isPreviewPlaying),
+                reduceMotion: reduceMotion
+            )
+        }
     }
 
     private var muteButton: some View {
@@ -416,10 +431,8 @@ struct FeedItemView: View {
 
     /// Progress and recommendation info at the top, buttons at the bottom, and the title and artist
     /// centred between them. Sized by `ItemLayout`.
-    private func infoPanel(showsDetails: Bool) -> some View {
+    private func infoPanel(showsDetails: Bool, palette: ArtworkPalette.Foreground) -> some View {
         let details: (summary: String?, description: String?) = showsDetails ? details : (nil, nil)
-        let palette = ArtworkPalette(artwork: item.artwork, colorScheme: colorScheme).foreground
-
         return VStack(alignment: .leading, spacing: 16.0) {
             // Preview progress
             previewProgressView(palette: palette)
@@ -487,6 +500,39 @@ struct FeedItemView: View {
             primaryButtons(palette: palette)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct ArtworkPlaybackHalo: View {
+    let shape: RoundedRectangle
+    let color: Color
+    let isPlaying: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        ZStack {
+            if isPlaying {
+                if reduceMotion {
+                    glow.opacity(0.14)
+                } else {
+                    glow.phaseAnimator([false, true]) { content, expanded in
+                        content
+                            .scaleEffect(expanded ? 1.025 : 1.005)
+                            .opacity(expanded ? 0.18 : 0.10)
+                    } animation: { _ in
+                        .easeInOut(duration: 3.5)
+                    }
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: isPlaying)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var glow: some View {
+        shape.fill(color)
+            .blur(radius: 8)
     }
 }
 

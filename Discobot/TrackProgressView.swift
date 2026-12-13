@@ -14,12 +14,20 @@ struct TrackProgress: Equatable {
 ///
 /// Long track lists are shown a page of segments at a time, so segments never get too thin.
 struct TrackProgressView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lastActiveTrack: Int?
+
     let state: TrackProgress
     let color: Color
     let trackColor: Color
+    var isPlaying = false
 
     /// Most segments shown at once
     private static let maxSegments = 12
+
+    private var activeTrack: Int? {
+        isPlaying && state.index < state.count ? state.index : nil
+    }
 
     var body: some View {
         // Show a single empty segment until the track count is known
@@ -30,24 +38,45 @@ struct TrackProgressView: View {
 
         HStack(spacing: 4) {
             ForEach(0..<segmentCount, id: \.self) { offset in
-                segment(fill: fill(forTrack: firstTrack + offset))
+                segment(for: firstTrack + offset)
             }
         }
         .frame(height: 4)
-        // Progress updates arrive every 0.25s, so animate linearly between them for a smooth fill
-        .animation(.linear(duration: 0.25), value: state)
+        .onChange(of: activeTrack, initial: true) { _, track in
+            // Wait for audio to start before pulsing, and keep the track through a pause.
+            if let track {
+                lastActiveTrack = track
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private func segment(fill: CGFloat) -> some View {
-        Capsule()
-            .fill(trackColor)
+    private func segment(for track: Int) -> some View {
+        let isActive = track == activeTrack
+        let fill = fill(forTrack: track)
+
+        return Capsule()
+            .fill(isActive ? trackColor.mix(with: color, by: 0.28) : trackColor)
+            .overlay {
+                if !reduceMotion {
+                    Capsule()
+                        .fill(color)
+                        .keyframeAnimator(initialValue: 0.0, trigger: track == lastActiveTrack) { content, intensity in
+                            content.opacity(isActive ? intensity : 0)
+                        } keyframes: { _ in
+                            MoveKeyframe(0.75)
+                            LinearKeyframe(0, duration: 0.42)
+                        }
+                }
+            }
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
                     Capsule()
                         .fill(color)
                         .frame(width: geometry.size.width * fill)
+                        // Updates arrive every 0.25s. Only animate the fill between updates.
+                        .animation(.linear(duration: 0.25), value: fill)
                 }
             }
     }
