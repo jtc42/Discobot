@@ -174,21 +174,24 @@ struct FeedView: View {
     }
 
     private var mainFeedView: some View {
-        VStack(spacing: 0) {
-            pager
-            nextPageButton
-        }
-        // The current item's artwork colours, moving behind everything and crossfading as you scroll
-        .background {
-            FeedBackgroundView(
-                colors: filteredPages.map(\.artworkColor),
-                scroll: scrollState,
-                speed: previewMuted ? 0.1 : 0.4
-            )
-        }
+        pager
+            // A custom bar, so the feed scrolls behind the chevron and gets the same soft edge
+            // effect as the navigation bar, rather than being cut off above it
+            .safeAreaBar(edge: .bottom) {
+                nextPageButton
+            }
+            // The current item's artwork colours, moving behind everything and crossfading as you scroll
+            .background {
+                FeedBackgroundView(
+                    colors: filteredPages.map(\.artworkColor),
+                    scroll: scrollState,
+                    speed: previewMuted ? 0.1 : 0.4
+                )
+            }
     }
 
     /// One item per page, filling the space between the navigation bar and the next page button.
+    /// The scroll view itself runs behind both bars, so content fades out under them.
     private var pager: some View {
         GeometryReader { geometry in
             let pageHeight = geometry.size.height
@@ -240,7 +243,7 @@ struct FeedView: View {
             // Snap to exactly one page per swipe, however hard the flick
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             // Pages are sized to the window, so after it resizes (rotating, folding or unfolding an
             // iPhone Duo, split view) the old scroll offset would sit between pages. The inset the
             // scroll view reserves for the navigation bar can update after the page height does, so
