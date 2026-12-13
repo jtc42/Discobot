@@ -3,9 +3,9 @@
 That Spotify UI everyone hated, but for Apple Music, using SwiftUI.
 
 <p float="left">
-  <img src="https://raw.githubusercontent.com/jtc42/Discobot/main/Resources/IMG_2181.jpeg?" width="180" />
-  <img src="https://raw.githubusercontent.com/jtc42/Discobot/main/Resources/IMG_2182.jpeg" width="180" /> 
-  <img src="https://raw.githubusercontent.com/jtc42/Discobot/main/Resources/IMG_2183.jpeg" width="180" />
+  <img src="Resources/readme-screenshots/01.jpg" alt="Your Essentials playlist in Discobot" width="180" />
+  <img src="Resources/readme-screenshots/02.jpg" alt="Ninja Tuna by Mr. Scruff in Discobot" width="180" />
+  <img src="Resources/readme-screenshots/03.jpg" alt="Infinite Health by Tycho in Discobot" width="180" />
 </p>
 
 ## Why?
@@ -35,6 +35,8 @@ python3 Scripts/capture-app-store-screenshots.py
 The script builds Discobot in Debug, launches it with `-UseSampleFeed YES`, and captures Your Essentials, Ninja Tuna, Infinite Health, Atmospheres, and Life on Planet B. Albums and playlists are enabled. Each card has its own fixed preview track and progress, consistent across devices.
 
 The JPEGs go into device folders under `AppStoreScreenshots-<timestamp>`. Screenshot launches use Dark Mode. Use `--device duo` to capture only the Duo or `--output <folder>` to choose a destination.
+
+Run `bash Scripts/resize-readme-screenshots.sh` to refresh the README images from the first three standard iPhone captures in `Resources/Store Screenshots/iphone`.
 
 ## Todo list
 
