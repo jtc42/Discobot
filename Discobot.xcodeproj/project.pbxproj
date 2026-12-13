@@ -54,7 +54,7 @@
 		5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleFeed.swift; sourceTree = "<group>"; };
 		5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SampleFeed.json; sourceTree = "<group>"; };
 		5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SamplePreviews.json; sourceTree = "<group>"; };
-		5DA37AA430CF13E700B02AA3 /* ArtworkPalette.swift */ = {isa = PBXFileReference; path = ArtworkPalette.swift; sourceTree = "<group>"; };
+		5DA37AA430CF13E700B02AA3 /* ArtworkPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkPalette.swift; sourceTree = "<group>"; };
 		5DCDE0DB29BCF3AA00AA3287 /* Discobot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Discobot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscobotApp.swift; sourceTree = "<group>"; };
 		5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -413,7 +413,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3.0;
+				MARKETING_VERSION = 3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.joeltcollins.Discobot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -448,7 +448,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3.0;
+				MARKETING_VERSION = 3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.joeltcollins.Discobot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
