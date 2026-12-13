@@ -31,8 +31,11 @@ struct FeedView: View {
     @Binding public var playlistsOn: Bool
     @Binding public var stationsOn: Bool
 
-    /// If the first request is currently loading
+    /// Whether the feed is loading its first page, including after refresh.
     @State var isLoading: Bool = true
+    @State private var reloadTask: Task<Void, Never>?
+    /// A reload needs fresh pager identity even when the source returns in the same update.
+    @State private var feedGeneration = 0
     /// If the request resulted in an error
     @State var isError: Bool = false
     @State var errorMessage: String?
@@ -78,8 +81,7 @@ struct FeedView: View {
 
     /// Most recently loaded batch of recommendations, used to page in more
     @State private var recommendationsBatch: MusicItemCollection<MusicPersonalRecommendation>?
-    /// If more recommendations are currently being loaded
-    @State private var isLoadingMore = false
+    @State private var loadMoreTask: Task<Void, Never>?
     /// How close to the end of the feed (in pages) to start loading more
     private let loadMoreThreshold = 5
 
@@ -103,24 +105,21 @@ struct FeedView: View {
                 } description: {
                     Text(errorDetails)
                 } actions: {
-                    Button("Try Again") {
-                        Task {
-                            await fetchMusic()
-                        }
-                    }
-                    .buttonStyle(.glassProminent)
+                    Button("Try Again", action: refresh)
+                        .buttonStyle(.glassProminent)
                 }
+            } else if flatPages.isEmpty {
+                ContentUnavailableView("No Recommendations", systemImage: "music.note.list")
             } else {
                 mainFeedView
+                    .id(feedGeneration)
             }
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
                     refreshTapCount += 1
-                    Task {
-                        await refresh()
-                    }
+                    refresh()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .symbolEffect(.bounce, value: refreshTapCount)
@@ -132,11 +131,10 @@ struct FeedView: View {
         }
         // As soon as we know the users auth status, decide if we should fetch content
         .onReceive(WelcomeView.PresentationCoordinator.shared.$musicAuthorizationStatus, perform: { status in
+            guard status != musicAuthorizationStatus else { return }
             musicAuthorizationStatus = status
-            if musicAuthorizationStatus == .authorized {
-                Task {
-                    await fetchMusic()
-                }
+            if status == .authorized {
+                refresh()
             }
         })
     }
@@ -186,6 +184,7 @@ struct FeedView: View {
         GeometryReader { geometry in
             let pageHeight = geometry.size.height
             let pages = filteredPages
+            let generation = feedGeneration
 
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -240,9 +239,11 @@ struct FeedView: View {
             // scroll view reserves for the navigation bar can update after the page height does, so
             // either change starts a resize.
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, inset in
+                guard generation == feedGeneration, !isLoading else { return }
                 topContentInset = inset
             }
             .onChange(of: [geometry.size.width, pageHeight, topContentInset]) {
+                guard generation == feedGeneration, !isLoading else { return }
                 beginResize()
             }
             // Crossfade previews continuously as the feed moves, including while it settles
@@ -252,6 +253,7 @@ struct FeedView: View {
                     containerHeight: scrollGeometry.containerSize.height
                 )
             } action: { old, new in
+                guard generation == feedGeneration, !isLoading else { return }
                 // The scroll view resized, and this position is measured against the old offset. Start
                 // the resize now, rather than waiting for the layout change to reach the handler
                 // below, so the wrong position never reaches the background or audio.
@@ -271,6 +273,7 @@ struct FeedView: View {
             .sensoryFeedback(.selection, trigger: nearestPage)
             // Only change the current card once scrolling has come to rest
             .onScrollPhaseChange { _, phase, context in
+                guard generation == feedGeneration, !isLoading else { return }
                 if phase == .interacting {
                     hasRealigned = false
                 }
@@ -279,6 +282,7 @@ struct FeedView: View {
             }
             // When filter selections change
             .onChange(of: [albumsOn, playlistsOn, stationsOn]) {
+                guard generation == feedGeneration, !isLoading else { return }
                 print("Selection changed")
                 // Empty filter is a full filter
                 if !(albumsOn || playlistsOn || stationsOn) {
@@ -302,13 +306,14 @@ struct FeedView: View {
             .onShake(perform: shuffleUpcoming)
             .sensoryFeedback(.impact(weight: .heavy), trigger: shuffleCount)
             .onChange(of: currentIndex) {
+                guard generation == feedGeneration, !isLoading else { return }
                 print("onChange of currentIndex")
                 onIndexChange()
             }
             .onChange(of: queueFinishedCount) {
                 // When the current item's previews have all played, move on to the next card
                 // (which then starts previewing via onIndexChange)
-                guard !previewMuted else { return }
+                guard generation == feedGeneration, !isLoading, !previewMuted else { return }
                 let finishedIndex = currentIndex
                 let nextIndex = finishedIndex + 1
                 guard nextIndex < pages.count else {
@@ -323,7 +328,7 @@ struct FeedView: View {
                 }
                 // Fallback: if the page didn't change, loop the current previews instead
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    if currentIndex == finishedIndex && !previewMuted {
+                    if generation == feedGeneration && !isLoading && currentIndex == finishedIndex && !previewMuted {
                         print("Page didn't advance, replaying")
                         previews.replay()
                     }
@@ -409,8 +414,9 @@ struct FeedView: View {
 
     /// Fractional page index of the feed's scroll position (e.g. 2.5 is halfway between cards 2 and 3).
     private func pagePosition(of scrollGeometry: ScrollGeometry, pageStride: CGFloat) -> Double {
+        guard pageStride > 0 else { return 0 }
         // contentInsets includes the navigation bar and content margins, so this is 0 at the first card
-        Double((scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top) / pageStride)
+        return Double((scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top) / pageStride)
     }
 
     /// Keeps the current page in place through a window resize. Pins it straight away, then pins it
@@ -435,6 +441,7 @@ struct FeedView: View {
             }
             crossfade(at: Double(currentIndex))
             try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
             scrollState.isSmoothing = false
         }
     }
@@ -540,29 +547,57 @@ struct FeedView: View {
     }
 
     /// Reloads recommendations from scratch and returns to the top of the feed.
-    private func refresh() async {
-        // Swap to the loading view first, so resetting the index doesn't start previewing the old feed
+    private func refresh() {
+        guard reloadTask == nil else { return }
         isLoading = true
-        previews.reset()
+        feedGeneration += 1
+
+        resizeTask?.cancel()
+        resizeTask = nil
+        isResizing = false
+        hasRealigned = false
+        topContentInset = 0
         currentIndex = 0
-        scrollPosition = ScrollPosition(idType: FeedPage.ID.self)
-        await fetchMusic()
+        nearestPage = 0
+        scrollPosition = ScrollPosition(idType: FeedPage.ID.self, edge: .top)
+        scrollState = FeedScrollState()
+
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        recommendationsBatch = nil
+        flatPages = []
+        queueFinishedCount = 0
+        previews.reset()
+        isError = false
+        musicTokenRequestError = nil
+        errorMessage = nil
+
+        reloadTask = Task {
+            defer {
+                isLoading = false
+                reloadTask = nil
+            }
+            await fetchMusic()
+        }
     }
 
     /// Appends the next batch of recommendations when nearing the end of the feed.
     private func loadMoreIfNeeded() {
-        guard !isLoadingMore,
+        guard !isLoading, loadMoreTask == nil,
               currentIndex >= filteredPages.count - loadMoreThreshold,
               let batch = recommendationsBatch, batch.hasNextBatch
         else { return }
 
-        isLoadingMore = true
-        Task {
-            defer { isLoadingMore = false }
+        let generation = feedGeneration
+        loadMoreTask = Task {
+            defer {
+                if generation == feedGeneration {
+                    loadMoreTask = nil
+                }
+            }
             do {
-                guard let nextBatch = try await batch.nextBatch() else { return }
-                // Ignore if the feed was refreshed while this was loading
-                guard recommendationsBatch == batch else { return }
+                guard let nextBatch = try await batch.nextBatch(), !Task.isCancelled,
+                      generation == feedGeneration else { return }
                 recommendationsBatch = nextBatch
 
                 // Skip items already in the feed
@@ -574,6 +609,7 @@ struct FeedView: View {
                 // The next card may be one of the new items
                 focusPreviews()
             } catch {
+                guard !Task.isCancelled else { return }
                 print("Failed to load more recommendations: \(error)")
             }
         }
@@ -588,8 +624,11 @@ struct FeedView: View {
         }
         #endif
 
-        // Request permission
-        guard await MusicAuthorization.request() == .authorized else { return }
+        guard await MusicAuthorization.request() == .authorized else {
+            isError = true
+            errorMessage = String(localized: "Music access is required to load recommendations.")
+            return
+        }
 
         await loadFeed {
             var request = MusicPersonalRecommendationsRequest()
@@ -601,7 +640,7 @@ struct FeedView: View {
 
         #if DEBUG
         if SampleFeed.shouldCapture {
-            await SampleFeed.capture()
+            Task { await SampleFeed.capture() }
         }
         #endif
     }
@@ -611,24 +650,16 @@ struct FeedView: View {
         from source: () async throws -> MusicItemCollection<MusicPersonalRecommendation>
     ) async {
         do {
-            isLoading = true
             let recommendations = try await source()
             recommendationsBatch = recommendations
             flatPages = flattenRecommendations(recommendations: recommendations)
+            previews.setEnabled(!previewMuted)
             focusPreviews()
-
-            isLoading = false
-            isError = false
         } catch let error as MusicTokenRequestError {
-            isLoading = false
             isError = true
             musicTokenRequestError = error
-            errorMessage = nil
         } catch {
-            isLoading = false
             isError = true
-            // Clear any stale token error from a previous attempt
-            musicTokenRequestError = nil
             errorMessage = error.localizedDescription
         }
     }
