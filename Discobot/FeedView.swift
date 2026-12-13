@@ -50,6 +50,16 @@ struct FeedView: View {
     /// ID of the item currently playing in the system player.
     /// Tracked by ID rather than page index so it survives filter changes.
     @State var nowPlayingID: MusicItemID? = nil
+    /// Space the pager reserves at the top for the navigation bar. It changes with the window (e.g.
+    /// moving between an iPhone Duo's displays), sometimes a layout pass after the page height does.
+    @State private var topContentInset: CGFloat = 0
+    /// True while the window is resizing and the feed is re-pinning its current page. Scroll
+    /// positions read in that time are measured against a stale offset (the old offset with the
+    /// new page height), so they'd wrongly move the current item to a neighbour.
+    @State private var isResizing = false
+    @State private var resizeTask: Task<Void, Never>?
+    /// Whether the feed has already snapped back onto a page since the user last touched it
+    @State private var hasRealigned = false
     /// Page index of the card the feed has settled on
     @State var currentIndex: Int = 0
 
@@ -226,16 +236,21 @@ struct FeedView: View {
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .top)
             // Pages are sized to the window, so after it resizes (rotating, folding or unfolding an
-            // iPhone Duo, split view) the old scroll offset would sit between pages. Re-pin the
-            // current page, found by ID so it survives the feed changing underneath.
-            .onChange(of: geometry.size) {
-                guard pages.indices.contains(currentIndex) else { return }
-                scrollPosition.scrollTo(id: pages[currentIndex].id, anchor: .top)
+            // iPhone Duo, split view) the old scroll offset would sit between pages. The inset the
+            // scroll view reserves for the navigation bar can update after the page height does, so
+            // either change starts a resize.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, inset in
+                topContentInset = inset
+            }
+            .onChange(of: [geometry.size.width, pageHeight, topContentInset]) {
+                beginResize()
             }
             // Crossfade previews continuously as the feed moves, including while it settles
             .onScrollGeometryChange(for: Double.self) { scrollGeometry in
                 pagePosition(of: scrollGeometry, pageStride: pageHeight)
             } action: { _, position in
+                // Mid-resize positions are meaningless (see isResizing)
+                guard !isResizing else { return }
                 crossfade(at: position)
                 scrollState.position = position
                 let nearest = Int(position.rounded())
@@ -246,7 +261,10 @@ struct FeedView: View {
             .sensoryFeedback(.selection, trigger: nearestPage)
             // Only change the current card once scrolling has come to rest
             .onScrollPhaseChange { _, phase, context in
-                guard phase == .idle else { return }
+                if phase == .interacting {
+                    hasRealigned = false
+                }
+                guard phase == .idle, !isResizing else { return }
                 settle(at: pagePosition(of: context.geometry, pageStride: pageHeight))
             }
             // When filter selections change
@@ -384,6 +402,35 @@ struct FeedView: View {
         Double((scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top) / pageStride)
     }
 
+    /// Keeps the current page in place through a window resize. Pins it straight away, then pins it
+    /// again once layout has stopped changing, as the scroll view's insets can arrive late. The
+    /// feed ignores its own scroll position until then, so a resize can't change the current item.
+    private func beginResize() {
+        isResizing = true
+        pinCurrentPage()
+        resizeTask?.cancel()
+        resizeTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            pinCurrentPage()
+            // Let that scroll land before trusting scroll positions again
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            isResizing = false
+            scrollState.position = Double(currentIndex)
+            crossfade(at: Double(currentIndex))
+        }
+    }
+
+    /// Scrolls the current page back into place. By ID rather than offset: the lazy stack only
+    /// measures pages near the screen, so straight after a resize an offset computed from the page
+    /// height can land on a neighbour.
+    private func pinCurrentPage() {
+        let pages = filteredPages
+        guard pages.indices.contains(currentIndex) else { return }
+        scrollPosition.scrollTo(id: pages[currentIndex].id, anchor: .top)
+    }
+
     /// Crossfades preview audio between the cards either side of a scroll position.
     private func crossfade(at position: Double) {
         let pages = filteredPages
@@ -404,6 +451,17 @@ struct FeedView: View {
         let pages = filteredPages
         guard !pages.isEmpty else { return }
         let index = min(max(Int(position.rounded()), 0), pages.count - 1)
+
+        // Scrolling can come to rest between pages, e.g. when a swipe collides with auto-advance's
+        // programmatic scroll. Snap to the nearest page, once: if that lands off too, leave it be
+        // rather than loop.
+        if abs(position - Double(index)) > 0.01, !hasRealigned {
+            hasRealigned = true
+            withAnimation {
+                scrollPosition.scrollTo(id: pages[index].id, anchor: .top)
+            }
+        }
+
         if index != currentIndex {
             currentIndex = index
         } else {
