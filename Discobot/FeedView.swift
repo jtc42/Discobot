@@ -18,9 +18,14 @@ struct FeedPage: Identifiable, Hashable {
 }
 
 extension FeedPage {
-    /// The artwork's average colour, used to tint the feed background
-    var washColor: Color {
-        item.artwork?.backgroundColor.map { Color(cgColor: $0) } ?? .clear
+    /// The artwork's average colour, used for the feed background
+    var artworkColor: Color {
+        Color(cgColor: item.artwork?.backgroundColor ?? UIColor.systemGray6.cgColor)
+    }
+
+    /// The artwork's text colour, which contrasts with `artworkColor`
+    var textColor: Color {
+        Color(cgColor: item.artwork?.primaryTextColor ?? UIColor.label.cgColor)
     }
 }
 
@@ -77,32 +82,14 @@ struct FeedView: View {
     // Track if the user has changed page yet (used to auto-unmute)
     @State var firstPageMove: Bool = true
 
-    /// Space between cards. Kept fairly tight because the scroll transition shrinks cards away from
-    /// the centre, which visually adds roughly 10pt to the gap next to the current card.
-    private let cardSpacing = 14.0
-
-    /// How far the soft scroll edge effect extends below the navigation bar,
-    /// used to keep the current card clear of it
-    private let edgeEffectClearance = 12.0
-
     /// The color scheme of the environment.
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The card currently being pressed, which squishes slightly while the finger is down
-    @State private var pressedPageID: FeedPage.ID?
-
     var body: some View {
         VStack {
             if isLoading || musicAuthorizationStatus == nil {
-                GeometryReader { geometry in
-                    FeedPlaceholderView(
-                        cardWidth: cardWidth(forAvailable: geometry.size),
-                        cardHeight: cardHeight(forAvailableHeight: geometry.size.height),
-                        cardSpacing: cardSpacing,
-                        topInset: edgeEffectClearance
-                    )
-                }
+                FeedPlaceholderView()
             } else if isError {
                 ContentUnavailableView {
                     Label(
@@ -171,14 +158,28 @@ struct FeedView: View {
     }
 
     private var mainFeedView: some View {
+        VStack(spacing: 0) {
+            pager
+            nextPageButton
+        }
+        // The current item's artwork colours, moving behind everything and crossfading as you scroll
+        .background {
+            FeedBackgroundView(
+                colors: filteredPages.map(\.artworkColor),
+                scroll: scrollState,
+                speed: previewMuted ? 0.1 : 0.4
+            )
+        }
+    }
+
+    /// One item per page, filling the space between the navigation bar and the next page button.
+    private var pager: some View {
         GeometryReader { geometry in
-            let cardWidth = cardWidth(forAvailable: geometry.size)
-            let cardHeight = cardHeight(forAvailableHeight: geometry.size.height)
-            let pageStride = cardHeight + cardSpacing
+            let pageHeight = geometry.size.height
             let pages = filteredPages
 
             ScrollView {
-                LazyVStack(spacing: cardSpacing) {
+                LazyVStack(spacing: 0) {
                     // Identify cards by page ID (not index) so views and artwork aren't reused
                     // for different items when the filters change
                     ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
@@ -194,9 +195,9 @@ struct FeedView: View {
                             onNextCard: { scrollToCard(at: index + 1, in: pages) },
                             onPreviousCard: { scrollToCard(at: index - 1, in: pages) }
                         )
-                        .frame(width: cardWidth, height: cardHeight)
-                        // A quick wobble when the deck is shuffled. Applied to the card itself, inside the
-                        // scroll transition, so the depth effect stays outermost and keeps updating.
+                        .frame(width: geometry.size.width, height: pageHeight)
+                        // A quick wobble when the feed is shuffled. Applied inside the scroll transition,
+                        // so the depth effect stays outermost and keeps updating.
                         .keyframeAnimator(initialValue: 0.0, trigger: shuffleCount) { [reduceMotion] content, angle in
                             content.rotationEffect(.degrees(reduceMotion ? 0 : angle))
                         } keyframes: { _ in
@@ -207,51 +208,26 @@ struct FeedView: View {
                                 SpringKeyframe(0, duration: 0.3, spring: .bouncy)
                             }
                         }
-                        .onTapGesture {
-                            // Tapping before first page change will unmute
-                            initiatePreviews()
-                            // Tapping will move to the tapped page
-                            withAnimation {
-                                scrollPosition.scrollTo(id: page.id, anchor: .top)
-                            }
-                        }
-                        // Squish slightly while pressed. Moving more than a few points (i.e. starting
-                        // to scroll) ends the press, and quick taps still reach onTapGesture.
-                        .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 10, perform: {}) { isPressing in
-                            pressedPageID = isPressing ? page.id : nil
-                        }
-                        .scaleEffect(pressedPageID == page.id && !reduceMotion ? 0.97 : 1)
-                        .animation(.spring(duration: 0.3, bounce: 0.4), value: pressedPageID == page.id)
-                        // Give the feed depth: cards shrink slightly and dim as they move away from the
-                        // centre, tracking the scroll position exactly (including the peeking next card)
+                        // Give the feed depth: content shrinks slightly and fades as it scrolls away,
+                        // tracking the scroll position exactly
                         .scrollTransition(.interactive, axis: .vertical) { [reduceMotion] content, phase in
                             let distance = abs(phase.value)
                             return content
-                                .scaleEffect(reduceMotion ? 1 : 1 - 0.06 * distance)
-                                .opacity(1 - 0.4 * distance)
+                                .scaleEffect(reduceMotion ? 1 : 1 - 0.1 * distance)
+                                .opacity(1 - distance)
                         }
-                        // Previous cards sit under the navigation bar, so don't let taps there
-                        // (including on their Open/Play buttons) reach them
-                        .allowsHitTesting(index >= currentIndex)
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollPosition($scrollPosition, anchor: .top)
-            // Snap to exactly one card per swipe, however hard the flick, like a paged feed
+            // Snap to exactly one page per swipe, however hard the flick
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
-            .contentMargins(.top, edgeEffectClearance, for: .scrollContent)
-            // Room below the last card so it can still settle at the top
-            .contentMargins(.bottom, geometry.size.height - cardHeight - edgeEffectClearance, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            // A wash of the current card's colour behind the feed, crossfading as you scroll
-            .background {
-                FeedBackgroundView(colors: pages.map(\.washColor), scroll: scrollState)
-            }
             // Crossfade previews continuously as the feed moves, including while it settles
             .onScrollGeometryChange(for: Double.self) { scrollGeometry in
-                pagePosition(of: scrollGeometry, pageStride: pageStride)
+                pagePosition(of: scrollGeometry, pageStride: pageHeight)
             } action: { _, position in
                 crossfade(at: position)
                 scrollState.position = position
@@ -264,7 +240,7 @@ struct FeedView: View {
             // Only change the current card once scrolling has come to rest
             .onScrollPhaseChange { _, phase, context in
                 guard phase == .idle else { return }
-                settle(at: pagePosition(of: context.geometry, pageStride: pageStride))
+                settle(at: pagePosition(of: context.geometry, pageStride: pageHeight))
             }
             // When filter selections change
             .onChange(of: [albumsOn, playlistsOn, stationsOn]) {
@@ -350,24 +326,29 @@ struct FeedView: View {
         return playback
     }
 
-    /// Cards are inset from the top by edgeEffectClearance (to sit below the navigation bar's soft
-    /// edge effect) and shortened by twice that, keeping each card centred so the previous and next
-    /// cards peek out symmetrically. Shared by the feed and its loading placeholder.
-    private func cardHeight(forAvailableHeight height: CGFloat) -> CGFloat {
-        height * 0.9 - edgeEffectClearance * 2
-    }
+    /// A chevron at the bottom showing there's more below, which moves to the next item when tapped.
+    private var nextPageButton: some View {
+        let pages = filteredPages
+        let hasNextPage = currentIndex + 1 < pages.count
+        let color = pages.indices.contains(currentIndex) ? pages[currentIndex].textColor : .primary
 
-    /// Cards fill the width (less the side margins) up to a cap, so large displays get a
-    /// well-proportioned card rather than a huge one. Wide windows allow wider cards, which lay
-    /// their artwork and info side by side. The available size already excludes safe areas such as
-    /// the vertical toolbar, and cards are centred within it.
-    private func cardWidth(forAvailable size: CGSize) -> CGFloat {
-        let maxWidth: CGFloat = size.width > size.height ? 900 : 560
-        return max(min(size.width - Self.cardSideMargin * 2, maxWidth), 0)
+        return Button {
+            scrollToCard(at: currentIndex + 1, in: pages)
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.title3.weight(.semibold))
+                // A gentle nudge downwards every few seconds
+                .symbolEffect(.bounce.down, options: .repeat(.periodic(delay: 3)), isActive: !reduceMotion)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(color.opacity(0.7))
+        .animation(.easeInOut, value: color)
+        .opacity(hasNextPage ? 1 : 0)
+        .disabled(!hasNextPage)
+        .accessibilityLabel("Next")
     }
-
-    /// Minimum space either side of a card
-    private static let cardSideMargin: CGFloat = 12
 
     /// Explanation and suggested fix for the current error
     private var errorDetails: String {
