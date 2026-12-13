@@ -12,31 +12,23 @@ struct ContentView: View {
     @State var playlistsOn = UserDefaults.standard.valueExists(forKey: "playlistsOn") ? UserDefaults.standard.bool(forKey: "playlistsOn") : true
     @State var stationsOn = UserDefaults.standard.valueExists(forKey: "stationsOn") ? UserDefaults.standard.bool(forKey: "stationsOn") : false
 
+    /// Whether the system shows a vertical bar here (e.g. on iPhone Duo) rather than horizontal bars
+    @State private var usesVerticalBar = false
+
     var body: some View {
-        NavigationView {
+        NavigationStack {
             FeedView(
                 albumsOn: $albumsOn,
                 playlistsOn: $playlistsOn,
                 stationsOn: $stationsOn
             )
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark", action: {
-                        albumsOn = true
-                        playlistsOn = true
-                        stationsOn = true
-                    })
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Albums", systemImage: "square.stack", action: {
-                        albumsOn = !albumsOn
-                    }).tint(albumsOn ? .accentColor : .none)
-                    Button("Playlists", systemImage: "music.note.list", action: {
-                        playlistsOn = !playlistsOn
-                    }).tint(playlistsOn ? .accentColor : .none)
-                    Button("Stations", systemImage: "dot.radiowaves.left.and.right", action: {
-                        stationsOn = !stationsOn
-                    }).tint(stationsOn ? .accentColor : .none)
+                // With a vertical bar, bottom-bar items sit at its bottom end, keeping the filters
+                // apart from Refresh at the top. Elsewhere they stay in the top-trailing corner.
+                ToolbarItemGroup(placement: usesVerticalBar ? .bottomBar : .primaryAction) {
+                    FilterButton(title: "Albums", systemImage: "square.stack", isOn: $albumsOn)
+                    FilterButton(title: "Playlists", systemImage: "music.note.list", isOn: $playlistsOn)
+                    FilterButton(title: "Stations", systemImage: "dot.radiowaves.left.and.right", isOn: $stationsOn)
                 }
             }
         }
@@ -49,8 +41,63 @@ struct ContentView: View {
         .onChange(of: stationsOn) {
             UserDefaults.standard.set(stationsOn, forKey: "stationsOn")
         }
+        .background {
+            if #available(iOS 27.1, *) {
+                VerticalBarObserver(usesVerticalBar: $usesVerticalBar)
+            }
+        }
         // Display the welcome view when appropriate.
         .welcomeSheet()
+    }
+}
+
+/// Reports whether the system places toolbars in a vertical bar in the current context.
+@available(iOS 27.1, *)
+private struct VerticalBarObserver: View {
+    @Binding var usesVerticalBar: Bool
+
+    /// The vertical bar's edge, or nil where the system uses horizontal bars
+    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+
+    var body: some View {
+        Color.clear
+            .onChange(of: toolbarVerticalEdge != nil, initial: true) { _, usesVerticalBar in
+                self.usesVerticalBar = usesVerticalBar
+            }
+    }
+}
+
+/// A toolbar button that toggles a content filter. Selected filters use the primary label colour,
+/// deselected ones a muted tertiary colour, so the state is clear without a background highlight.
+private struct FilterButton: View {
+    let title: String
+    let systemImage: String
+    @Binding var isOn: Bool
+
+    /// Incremented each time the filter is switched on, so only enabling bounces the icon
+    @State private var enableCount = 0
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            // A custom label (rather than Button(_:systemImage:)) keeps the icon in SwiftUI so
+            // the symbol effect applies in the toolbar
+            Image(systemName: systemImage)
+                .symbolEffect(.bounce, value: enableCount)
+        }
+        .tint(isOn ? Color.primary : Color(uiColor: .tertiaryLabel))
+        // Switching off is quieter: just a quick fade to the muted colour
+        .animation(.easeOut(duration: 0.2), value: isOn)
+        .onChange(of: isOn) { _, newValue in
+            if newValue {
+                enableCount += 1
+            }
+        }
+        .accessibilityLabel(title)
+        // Plain buttons don't expose their on/off state, so tell VoiceOver explicitly
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isOn)
     }
 }
 
