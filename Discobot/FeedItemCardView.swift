@@ -107,6 +107,49 @@ struct FeedItemCardView: View {
             .joined(separator: ", ")
     }
 
+    /// Extra text about the item, for pages with room to show it
+    private var details: (summary: String?, description: String?) {
+        var summaryParts: [String] = []
+        var description: String?
+
+        switch item {
+        case .album(let album):
+            // "Music" is on every album, so says nothing
+            if let genre = album.genreNames.first(where: { $0 != "Music" }) {
+                summaryParts.append(genre)
+            }
+            if let releaseDate = album.releaseDate {
+                summaryParts.append(releaseDate.formatted(.dateTime.year()))
+            }
+            summaryParts.append(String(localized: "\(album.trackCount) tracks"))
+            description = album.editorialNotes?.standard ?? album.editorialNotes?.short
+        case .playlist(let playlist):
+            // The curator is usually already shown as the subtitle
+            if let curator = playlist.curatorName, curator != item.subtitle {
+                summaryParts.append(curator)
+            }
+            if let modified = playlist.lastModifiedDate {
+                summaryParts.append(String(localized: "Updated \(modified.formatted(.dateTime.month(.abbreviated).year()))"))
+            }
+            description = playlist.standardDescription ?? playlist.shortDescription
+        case .station(let station):
+            description = station.editorialNotes?.standard ?? station.editorialNotes?.short
+        @unknown default:
+            break
+        }
+
+        return (
+            summaryParts.isEmpty ? nil : summaryParts.joined(separator: " · "),
+            description.map(Self.plainText).flatMap { $0.isEmpty ? nil : $0 }
+        )
+    }
+
+    /// Editorial text can contain simple markup, which would otherwise show as literal tags.
+    private static func plainText(_ text: String) -> String {
+        text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// `true` when this card's preview is the one currently audible
     private var isPreviewAudible: Bool {
         !previewMuted && pageIndex == currentIndex
@@ -304,14 +347,14 @@ struct FeedItemCardView: View {
                         // Wide pages: artwork on the left, info alongside
                         HStack(spacing: ItemLayout.spacing) {
                             artworkView(side: layout.artworkSide)
-                            infoPanel
+                            infoPanel(showsDetails: layout.showsDetails)
                                 .frame(width: layout.infoSize.width, height: layout.infoSize.height)
                         }
                     } else {
                         // Tall pages: artwork on top, info below
                         VStack(spacing: 0) {
                             artworkView(side: layout.artworkSide)
-                            infoPanel
+                            infoPanel(showsDetails: layout.showsDetails)
                                 .frame(width: layout.infoSize.width, height: layout.infoSize.height)
                         }
                     }
@@ -387,8 +430,10 @@ struct FeedItemCardView: View {
 
     /// Progress and recommendation info at the top, buttons at the bottom, and the title and artist
     /// centred between them. Sized by `ItemLayout`.
-    private var infoPanel: some View {
-        VStack(alignment: .leading, spacing: 16.0) {
+    private func infoPanel(showsDetails: Bool) -> some View {
+        let details: (summary: String?, description: String?) = showsDetails ? details : (nil, nil)
+
+        return VStack(alignment: .leading, spacing: 16.0) {
             // Preview progress
             previewProgressView
 
@@ -424,6 +469,20 @@ struct FeedItemCardView: View {
                         .font(.system(.subheadline))
                         .lineLimit(2)
                 }
+                // Only on pages with plenty of room, so smaller layouts stay as they are
+                if let summary = details.summary {
+                    Text(summary)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .foregroundStyle(secondaryTextColor)
+                        .padding(.top, 4.0)
+                }
+                if let description = details.description {
+                    Text(description)
+                        .font(.footnote)
+                        .lineLimit(3)
+                        .foregroundStyle(primaryTextColor.opacity(0.85))
+                }
             }
             // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
             // and large text sizes may shrink slightly to fit the fixed-height page
@@ -458,6 +517,11 @@ private struct ItemLayout {
     static let minInfoWidth: CGFloat = 340
     /// Widest the info panel gets beside the artwork
     static let maxInfoWidth: CGFloat = 480
+    /// Page height at which the side-by-side layout has room for the item's description as well,
+    /// without anything feeling cramped
+    static let detailsMinHeight: CGFloat = 520
+    /// Height of the info panel when it shows the description
+    static let detailsInfoHeight: CGFloat = 440
     /// Largest the artwork gets, so big windows get well-proportioned content rather than huge art
     static let maxArtworkSide: CGFloat = 600
     static let artworkCornerRadius: CGFloat = 24
@@ -467,6 +531,8 @@ private struct ItemLayout {
     /// Side length of the square artwork
     let artworkSide: CGFloat
     let infoSize: CGSize
+    /// Whether there's room for extra text about the item (its description) in the info panel
+    let showsDetails: Bool
 
     init(size: CGSize) {
         let width = max(size.width - Self.margin * 2, 0)
@@ -481,14 +547,17 @@ private struct ItemLayout {
             // makes better use of the width, with the info alongside matching its height
             isHorizontal = true
             artworkSide = max(sideBySideArtworkSide, 0)
+            showsDetails = height >= Self.detailsMinHeight
             infoSize = CGSize(
                 width: min(width - artworkSide - Self.spacing, Self.maxInfoWidth),
-                height: min(height, max(artworkSide, Self.minInfoHeight))
+                height: min(height, max(artworkSide, showsDetails ? Self.detailsInfoHeight : Self.minInfoHeight))
             )
         } else {
             // Tall: artwork as wide as the page allows while leaving room for the info below
             isHorizontal = false
             artworkSide = max(stackedArtworkSide, 0)
+            // Stacked pages are as tall as the phone allows, and stay compact
+            showsDetails = false
             infoSize = CGSize(
                 width: min(width, max(artworkSide, Self.minInfoWidth)),
                 height: min(height - artworkSide, Self.maxInfoHeight)
