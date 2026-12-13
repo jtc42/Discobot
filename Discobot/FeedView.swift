@@ -57,6 +57,8 @@ struct FeedView: View {
     @State private var resizeTask: Task<Void, Never>?
     /// Whether the feed has already snapped back onto a page since the user last touched it
     @State private var hasRealigned = false
+    /// Whether the user is dragging or the feed is still moving, ignoring a finger that's just resting
+    @State private var isPagerScrolling = false
     /// Page index of the card the feed has settled on
     @State var currentIndex: Int = 0
 
@@ -237,6 +239,9 @@ struct FeedView: View {
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            // The navigation bar's soft edge reaches a couple of points into the settled artwork, so
+            // only show it while cards are moving under the bar.
+            .scrollEdgeEffectHidden(!isPagerScrolling, for: .top)
             // Pages are sized to the window, so after it resizes (rotating, folding or unfolding an
             // iPhone Duo, split view) the old scroll offset would sit between pages. The inset the
             // scroll view reserves for the navigation bar can update after the page height does, so
@@ -277,6 +282,12 @@ struct FeedView: View {
             // Only change the current card once scrolling has come to rest
             .onScrollPhaseChange { _, phase, context in
                 guard generation == feedGeneration, !isLoading else { return }
+                let isScrolling = phase.isScrolling && phase != .tracking
+                if isScrolling != isPagerScrolling {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        isPagerScrolling = isScrolling
+                    }
+                }
                 if phase == .interacting {
                     hasRealigned = false
                 }
@@ -569,6 +580,7 @@ struct FeedView: View {
         resizeTask = nil
         isResizing = false
         hasRealigned = false
+        isPagerScrolling = false
         topContentInset = 0
         currentIndex = 0
         nearestPage = 0
