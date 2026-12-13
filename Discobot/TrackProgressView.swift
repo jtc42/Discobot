@@ -16,6 +16,7 @@ struct TrackProgress: Equatable {
 struct TrackProgressView: View {
     let state: TrackProgress
     let color: Color
+    let trackColor: Color
 
     /// Most segments shown at once
     private static let maxSegments = 12
@@ -41,7 +42,7 @@ struct TrackProgressView: View {
 
     private func segment(fill: CGFloat) -> some View {
         Capsule()
-            .fill(color.opacity(0.45))
+            .fill(trackColor)
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
                     Capsule()
@@ -70,9 +71,9 @@ struct TrackProgressView: View {
 
 #Preview {
     VStack(spacing: 24) {
-        TrackProgressView(state: TrackProgress(index: 2, count: 8, progress: 0.4), color: .white)
-        TrackProgressView(state: TrackProgress(index: 14, count: 40, progress: 0.7), color: .white)
-        TrackProgressView(state: TrackProgress(), color: .white)
+        TrackProgressView(state: TrackProgress(index: 2, count: 8, progress: 0.4), color: .white, trackColor: .gray)
+        TrackProgressView(state: TrackProgress(index: 14, count: 40, progress: 0.7), color: .white, trackColor: .gray)
+        TrackProgressView(state: TrackProgress(), color: .white, trackColor: .gray)
     }
     .padding()
     .background(.black)

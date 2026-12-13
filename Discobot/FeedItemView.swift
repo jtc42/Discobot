@@ -13,6 +13,7 @@ struct FeedItemView: View {
     // MARK: - Environment
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Incremented on taps, to trigger haptic feedback only for user actions (the mute and
     /// play states can also change on their own, e.g. auto-unmuting or playback ending)
@@ -51,21 +52,9 @@ struct FeedItemView: View {
 
     // MARK: - Colours, UI etc
 
-    private var cardCgColor: CGColor {
-        return item.artwork?.backgroundColor ?? UIColor.systemGray6.cgColor
-    }
-
-    var cardColour: Color {
-        return Color(cardCgColor)
-    }
-
-    var primaryTextColor: Color {
-        return Color(item.artwork?.primaryTextColor ?? UIColor.black.cgColor)
-    }
-
-    var secondaryTextColor: Color {
-        // The tertiary colour is too faint for small text against the gradient background
-        return Color(item.artwork?.secondaryTextColor ?? UIColor.gray.cgColor)
+    private var artworkPlaceholderColor: Color {
+        guard let background = item.artwork?.backgroundColor else { return Color(uiColor: .systemGray6) }
+        return Color(cgColor: background)
     }
 
     // MARK: - Display state
@@ -181,7 +170,7 @@ struct FeedItemView: View {
     }
 
     /// A declaration of the Play/Pause button, and (if appropriate) the Join button, side by side.
-    private var primaryButtons: some View {
+    private func primaryButtons(palette: ArtworkPalette.Foreground) -> some View {
         HStack {
             // Open in Apple Music button, hidden if the item has no URL so Play fills the width
             if let url = appleMusicURL {
@@ -211,13 +200,8 @@ struct FeedItemView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 18)
                 .padding(8)
-                // The artwork's text and background colours are chosen to contrast, so inverting
-                // them gives a prominent button that always matches its card
-                .foregroundStyle(cardColour)
             }
-            // Play is the card's primary action, so it's prominent; Open stays as plain glass
-            .buttonStyle(.glassProminent)
-            .tint(primaryTextColor)
+            .buttonStyle(ArtworkPlayButtonStyle(fill: palette.playFill, label: palette.playLabel))
             .animation(.easeInOut(duration: 0.1), value: isPlayingThisAlbum)
             .sensoryFeedback(.impact(weight: .medium), trigger: playTapCount)
         }
@@ -239,7 +223,7 @@ struct FeedItemView: View {
 
     /// Stories-style track segments, or a live indicator for stations.
     @ViewBuilder
-    private var previewProgressView: some View {
+    private func previewProgressView(palette: ArtworkPalette.Foreground) -> some View {
         if case .station = item {
             HStack(spacing: 6) {
                 Image(systemName: "dot.radiowaves.left.and.right")
@@ -247,10 +231,10 @@ struct FeedItemView: View {
                 Text("Live")
             }
             .font(.caption.bold())
-            .foregroundStyle(secondaryTextColor)
+            .foregroundStyle(palette.secondary)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         } else {
-            TrackProgressView(state: trackProgress, color: primaryTextColor)
+            TrackProgressView(state: trackProgress, color: palette.primary, trackColor: palette.progressTrack)
                 // Pad the tap target
                 .padding(.vertical, 16)
                 .contentShape(Rectangle())
@@ -379,11 +363,11 @@ struct FeedItemView: View {
             if let artwork = item.artwork {
                 ArtworkImage(artwork, width: side, height: side)
             } else {
-                Rectangle().fill(cardColour)
+                Rectangle().fill(artworkPlaceholderColor)
             }
         }
         .frame(width: side, height: side)
-        .background(cardColour)
+        .background(artworkPlaceholderColor)
         .clipShape(shape)
         // Decorative for VoiceOver: the page's text already names the item
         .accessibilityHidden(true)
@@ -434,10 +418,11 @@ struct FeedItemView: View {
     /// centred between them. Sized by `ItemLayout`.
     private func infoPanel(showsDetails: Bool) -> some View {
         let details: (summary: String?, description: String?) = showsDetails ? details : (nil, nil)
+        let palette = ArtworkPalette(artwork: item.artwork, colorScheme: colorScheme).foreground
 
         return VStack(alignment: .leading, spacing: 16.0) {
             // Preview progress
-            previewProgressView
+            previewProgressView(palette: palette)
 
             // Recommendation info
             HStack {
@@ -446,14 +431,14 @@ struct FeedItemView: View {
                     Text(recommendationTitle)
                         .font(Font.system(.caption))
                         .lineLimit(1)
-                        .foregroundColor(self.secondaryTextColor)
+                        .foregroundStyle(palette.secondary)
                 }
 
                 Spacer()
 
                 Text(itemTypeName)
                     .font(Font.system(.caption).bold())
-                    .foregroundColor(self.secondaryTextColor)
+                    .foregroundStyle(palette.secondary)
             }
             // Read as part of the item summary below
             .accessibilityHidden(true)
@@ -470,26 +455,27 @@ struct FeedItemView: View {
                     Text(subtitle)
                         .font(.system(.subheadline))
                         .lineLimit(2)
+                        .foregroundStyle(palette.secondary)
                 }
                 // Only on pages with plenty of room, so smaller layouts stay as they are
                 if let summary = details.summary {
                     Text(summary)
                         .font(.caption)
                         .lineLimit(1)
-                        .foregroundStyle(secondaryTextColor)
+                        .foregroundStyle(palette.secondary)
                         .padding(.top, 4.0)
                 }
                 if let description = details.description {
                     Text(description)
                         .font(.footnote)
                         .lineLimit(3)
-                        .foregroundStyle(primaryTextColor.opacity(0.85))
+                        .foregroundStyle(palette.secondary)
                 }
             }
             // Long names are cut off with a trailing ellipsis (SwiftUI's default truncation),
             // and large text sizes may shrink slightly to fit the fixed-height page
             .minimumScaleFactor(0.8)
-            .foregroundColor(self.primaryTextColor)
+            .foregroundStyle(palette.primary)
             // One VoiceOver element for the whole item's description, with page navigation
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilitySummary)
@@ -498,9 +484,24 @@ struct FeedItemView: View {
 
             Spacer(minLength: 0)
 
-            primaryButtons
+            primaryButtons(palette: palette)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct ArtworkPlayButtonStyle: ButtonStyle {
+    let fill: Color
+    let label: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(label)
+            .frame(minHeight: 44)
+            .background(fill, in: .capsule)
+            .contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }
 
@@ -571,6 +572,8 @@ private struct ItemLayout {
 #if DEBUG
 /// A sample feed item on its background, for checking the layout at different window sizes
 private struct SampleItemPreview: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var scroll = FeedScrollState()
     @State private var nowPlayingID: MusicItemID?
     @State private var currentIndex = 0
     @State private var previewMuted = true
@@ -587,7 +590,13 @@ private struct SampleItemPreview: View {
                 previewMuted: $previewMuted,
                 trackProgress: TrackProgress(count: 8)
             )
-            .background(Color(cgColor: item.artwork?.backgroundColor ?? UIColor.systemGray6.cgColor))
+            .background {
+                FeedBackgroundView(
+                    palettes: [ArtworkPalette(artwork: item.artwork, colorScheme: colorScheme).background],
+                    scroll: scroll,
+                    speed: 0.1
+                )
+            }
         }
     }
 }
@@ -600,7 +609,13 @@ private struct SampleItemPreview: View {
     SampleItemPreview()
 }
 
-#Preview("Portrait", traits: .fixedLayout(width: 402, height: 680)) {
+#Preview("Portrait Light", traits: .fixedLayout(width: 402, height: 680)) {
     SampleItemPreview()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Portrait Dark", traits: .fixedLayout(width: 402, height: 680)) {
+    SampleItemPreview()
+        .preferredColorScheme(.dark)
 }
 #endif

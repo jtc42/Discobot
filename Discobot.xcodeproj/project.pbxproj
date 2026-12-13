@@ -26,6 +26,7 @@
 		5DA37A9F30CB599D00B02AA3 /* SampleFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */; };
 		5DA37AA130CB5A0800B02AA3 /* SampleFeed.json in Resources */ = {isa = PBXBuildFile; fileRef = 5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */; };
 		5DA37AA330CB5D7F00B02AA3 /* SamplePreviews.json in Resources */ = {isa = PBXBuildFile; fileRef = 5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */; };
+		5DA37AA530CF13E700B02AA3 /* ArtworkPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA37AA430CF13E700B02AA3 /* ArtworkPalette.swift */; };
 		5DCDE0DF29BCF3AA00AA3287 /* DiscobotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */; };
 		5DCDE0E129BCF3AA00AA3287 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */; };
 		5DCDE0E329BCF3AB00AA3287 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5DCDE0E229BCF3AB00AA3287 /* Assets.xcassets */; };
@@ -53,6 +54,7 @@
 		5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleFeed.swift; sourceTree = "<group>"; };
 		5DA37AA030CB5A0800B02AA3 /* SampleFeed.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SampleFeed.json; sourceTree = "<group>"; };
 		5DA37AA230CB5D7F00B02AA3 /* SamplePreviews.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SamplePreviews.json; sourceTree = "<group>"; };
+		5DA37AA430CF13E700B02AA3 /* ArtworkPalette.swift */ = {isa = PBXFileReference; path = ArtworkPalette.swift; sourceTree = "<group>"; };
 		5DCDE0DB29BCF3AA00AA3287 /* Discobot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Discobot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DCDE0DE29BCF3AA00AA3287 /* DiscobotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscobotApp.swift; sourceTree = "<group>"; };
 		5DCDE0E029BCF3AA00AA3287 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -127,6 +129,7 @@
 				5DA37A9830C8BDA600B02AA3 /* FeedPlaceholderView.swift */,
 				5DA37A9A30C8BF0800B02AA3 /* FeedBackgroundView.swift */,
 				5DA37A9E30CB599D00B02AA3 /* SampleFeed.swift */,
+				5DA37AA430CF13E700B02AA3 /* ArtworkPalette.swift */,
 			);
 			path = Discobot;
 			sourceTree = "<group>";
@@ -246,6 +249,7 @@
 				5DA37A9D30C8C36D00B02AA3 /* View+Shake.swift in Sources */,
 				5D5E66AC2C039AB200FAF565 /* UserDefaults.swift in Sources */,
 				5DA37A8F30C8B16200B02AA3 /* PreviewChannel.swift in Sources */,
+				5DA37AA530CF13E700B02AA3 /* ArtworkPalette.swift in Sources */,
 				5DCDE0DF29BCF3AA00AA3287 /* DiscobotApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

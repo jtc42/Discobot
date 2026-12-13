@@ -16,8 +16,7 @@ final class FeedScrollState {
 /// The feed's backdrop: a slowly moving gradient in the current item's artwork colours,
 /// crossfading to the next item's as the feed scrolls (in step with the preview audio crossfade).
 struct FeedBackgroundView: View {
-    /// Artwork colour for each page, in feed order
-    let colors: [Color]
+    let palettes: [ArtworkPalette.Background]
     let scroll: FeedScrollState
     /// How fast the gradient moves (faster while a preview is playing)
     let speed: Double
@@ -28,23 +27,23 @@ struct FeedBackgroundView: View {
         ZStack {
             Color(uiColor: .systemBackground)
 
-            if !colors.isEmpty {
+            if !palettes.isEmpty {
                 // Ignore rubber-banding past either end
-                let position = min(max(scroll.position, 0), Double(colors.count - 1))
+                let position = min(max(scroll.position, 0), Double(palettes.count - 1))
                 let lowerIndex = Int(position.rounded(.down))
-                let upperIndex = min(lowerIndex + 1, colors.count - 1)
+                let upperIndex = min(lowerIndex + 1, palettes.count - 1)
                 let fraction = position - Double(lowerIndex)
 
                 // The artwork colour underneath, so the gradient's soft edges blend into it rather
                 // than the system background. Also stands in for the gradient with Reduce Motion on.
-                colors[lowerIndex].mix(with: colors[upperIndex], by: fraction)
+                palettes[lowerIndex].base.mix(with: palettes[upperIndex].base, by: fraction)
 
                 if !reduceMotion {
                     // The incoming page's gradient fades in over the outgoing one. Layers are keyed by
                     // page index, so a page's gradient keeps running as it goes from incoming to
                     // current, rather than being rebuilt (and jumping) as the scroll lands.
                     ForEach(Array(Set([lowerIndex, upperIndex])).sorted(), id: \.self) { index in
-                        AnimatedGradient(color: colors[index], speed: speed)
+                        AnimatedGradient(blobs: palettes[index].blobs, speed: speed)
                             .equatable()
                             .opacity(index == lowerIndex ? 1 : fraction)
                             .transition(.opacity)
@@ -68,26 +67,18 @@ struct FeedBackgroundView: View {
 /// Equatable so it's only updated when its colour or speed changes, not every time the scroll
 /// position moves its opacity: updating `FluidGradient` restarts its animation timers.
 private struct AnimatedGradient: View, Equatable {
-    let color: Color
+    let blobs: [Color]
     let speed: Double
 
     var body: some View {
         FluidGradient(blobs: blobs, speed: speed, blur: 0.85)
     }
-
-    /// Hue, saturation and brightness variations on the colour
-    private var blobs: [Color] {
-        let base = UIColor(color)
-        return [
-            base.shiftHSB(hueBy: 0.12, saturationBy: 0.2, brightnessBy: -0.1),
-            base.shiftHSB(hueBy: 0.05, saturationBy: -0.1, brightnessBy: 0.0),
-            base.shiftHSB(hueBy: -0.05, saturationBy: 0.1, brightnessBy: 0.0),
-            base.shiftHSB(hueBy: -0.12, saturationBy: 0.2, brightnessBy: 0.1),
-        ].map(Color.init(uiColor:))
-    }
 }
 
 #Preview {
     let scroll = FeedScrollState()
-    return FeedBackgroundView(colors: [.orange, .blue], scroll: scroll, speed: 0.4)
+    let palettes = [UIColor.orange, UIColor.blue].map {
+        ArtworkPalette.background(for: $0.cgColor, isDark: true)
+    }
+    return FeedBackgroundView(palettes: palettes, scroll: scroll, speed: 0.4)
 }

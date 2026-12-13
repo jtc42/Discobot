@@ -17,18 +17,6 @@ struct FeedPage: Identifiable, Hashable {
     let item: MusicPersonalRecommendation.Item
 }
 
-extension FeedPage {
-    /// The artwork's average colour, used for the feed background
-    var artworkColor: Color {
-        Color(cgColor: item.artwork?.backgroundColor ?? UIColor.systemGray6.cgColor)
-    }
-
-    /// The artwork's text colour, which contrasts with `artworkColor`
-    var textColor: Color {
-        Color(cgColor: item.artwork?.primaryTextColor ?? UIColor.label.cgColor)
-    }
-}
-
 /// What the pager's scroll geometry is read for: where it is, and the height it's laid out in.
 private struct PagerMetrics: Equatable {
     var position: Double
@@ -183,7 +171,9 @@ struct FeedView: View {
             // The current item's artwork colours, moving behind everything and crossfading as you scroll
             .background {
                 FeedBackgroundView(
-                    colors: filteredPages.map(\.artworkColor),
+                    palettes: filteredPages.map {
+                        ArtworkPalette(artwork: $0.item.artwork, colorScheme: colorScheme).background
+                    },
                     scroll: scrollState,
                     speed: previewMuted ? 0.1 : 0.4
                 )
@@ -374,7 +364,8 @@ struct FeedView: View {
     private var nextPageButton: some View {
         let pages = filteredPages
         let hasNextPage = currentIndex + 1 < pages.count
-        let color = pages.indices.contains(currentIndex) ? pages[currentIndex].textColor : .primary
+        let artwork = pages.indices.contains(currentIndex) ? pages[currentIndex].item.artwork : nil
+        let color = ArtworkPalette(artwork: artwork, colorScheme: colorScheme).primaryText
 
         return Button {
             scrollToCard(at: currentIndex + 1, in: pages)
@@ -387,7 +378,7 @@ struct FeedView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(color.opacity(0.7))
+        .foregroundStyle(color)
         .animation(.easeInOut, value: color)
         .opacity(hasNextPage ? 1 : 0)
         .disabled(!hasNextPage)
