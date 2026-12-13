@@ -225,6 +225,13 @@ struct FeedView: View {
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .top)
+            // Pages are sized to the window, so after it resizes (rotating, folding or unfolding an
+            // iPhone Duo, split view) the old scroll offset would sit between pages. Re-pin the
+            // current page, found by ID so it survives the feed changing underneath.
+            .onChange(of: geometry.size) {
+                guard pages.indices.contains(currentIndex) else { return }
+                scrollPosition.scrollTo(id: pages[currentIndex].id, anchor: .top)
+            }
             // Crossfade previews continuously as the feed moves, including while it settles
             .onScrollGeometryChange(for: Double.self) { scrollGeometry in
                 pagePosition(of: scrollGeometry, pageStride: pageHeight)
