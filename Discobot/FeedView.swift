@@ -76,7 +76,7 @@ struct FeedView: View {
     @State private var scrollState = FeedScrollState()
     /// Incremented on each refresh tap, to trigger haptic feedback
     @State private var refreshTapCount = 0
-    /// Incremented each time the feed is shuffled by shaking, to trigger the wobble and haptic
+    /// Incremented each time the feed is shuffled, to trigger the wobble and haptic
     @State private var shuffleCount = 0
 
     /// Most recently loaded batch of recommendations, used to page in more
@@ -116,7 +116,7 @@ struct FeedView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button {
                     refreshTapCount += 1
                     refresh()
@@ -127,6 +127,9 @@ struct FeedView: View {
                 .accessibilityLabel("Refresh")
                 .disabled(isLoading)
                 .sensoryFeedback(.impact(weight: .light), trigger: refreshTapCount)
+
+                Button("Shuffle Upcoming Recommendations", systemImage: "shuffle", action: shuffleUpcoming)
+                    .disabled(shuffleStartIndex == nil)
             }
         }
         // As soon as we know the users auth status, decide if we should fetch content
@@ -527,19 +530,24 @@ struct FeedView: View {
 
     // MARK: - Loading
 
-    /// Shuffles the cards after the current one, leaving the current card (and its preview) alone.
-    /// Refreshing restores the normal order, as it rebuilds the feed from scratch.
-    private func shuffleUpcoming() {
+    private var shuffleStartIndex: Int? {
+        guard !isLoading else { return nil }
         let pages = filteredPages
         guard pages.indices.contains(currentIndex),
               let currentPosition = flatPages.firstIndex(where: { $0.id == pages[currentIndex].id }),
-              flatPages.count - currentPosition > 2
-        else { return }
+              flatPages.count - currentPosition > 2 else { return nil }
+        return currentPosition + 1
+    }
 
-        var upcoming = Array(flatPages[(currentPosition + 1)...])
+    /// Shuffles the cards after the current one, leaving the current card and its preview alone.
+    /// Refreshing restores the normal order, as it rebuilds the feed from scratch.
+    private func shuffleUpcoming() {
+        guard let startIndex = shuffleStartIndex else { return }
+
+        var upcoming = Array(flatPages[startIndex...])
         upcoming.shuffle()
         withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
-            flatPages.replaceSubrange((currentPosition + 1)..., with: upcoming)
+            flatPages.replaceSubrange(startIndex..., with: upcoming)
         }
         shuffleCount += 1
         // The next card has changed, so preload its preview instead
