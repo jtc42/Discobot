@@ -234,6 +234,7 @@ struct FeedItemView: View {
             .font(.caption.bold())
             .foregroundStyle(palette.secondary)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .padding(.horizontal, ItemLayout.infoContentInset)
         } else {
             TrackProgressView(
                 state: trackProgress,
@@ -241,7 +242,8 @@ struct FeedItemView: View {
                 trackColor: palette.progressTrack,
                 isPlaying: isPreviewAudible && isPreviewPlaying
             )
-                // Pad the tap target
+                .padding(.horizontal, ItemLayout.infoContentInset)
+                // Keep the tap target wider than the visible progress segments.
                 .padding(.vertical, 16)
                 .contentShape(Rectangle())
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackProgressWidth = $0 }
@@ -453,6 +455,7 @@ struct FeedItemView: View {
                     .font(Font.system(.caption).bold())
                     .foregroundStyle(palette.secondary)
             }
+            .padding(.horizontal, ItemLayout.infoContentInset)
             // Read as part of the item summary below
             .accessibilityHidden(true)
 
@@ -489,6 +492,7 @@ struct FeedItemView: View {
             // and large text sizes may shrink slightly to fit the fixed-height page
             .minimumScaleFactor(0.8)
             .foregroundStyle(palette.primary)
+            .padding(.horizontal, ItemLayout.infoContentInset)
             // One VoiceOver element for the whole item's description, with page navigation
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilitySummary)
@@ -574,6 +578,8 @@ private struct ItemLayout {
     /// Largest the artwork gets, so big windows get well-proportioned content rather than huge art
     static let maxArtworkSide: CGFloat = 600
     static let artworkCornerRadius: CGFloat = 24
+    /// Align the text and progress optically with the rounded artwork and buttons.
+    static let infoContentInset: CGFloat = 6
 
     /// Artwork beside the info (wide pages) rather than above it
     let isHorizontal: Bool
