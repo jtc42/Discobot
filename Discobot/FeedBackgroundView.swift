@@ -34,16 +34,13 @@ struct FeedBackgroundView: View {
                 let upperIndex = min(lowerIndex + 1, palettes.count - 1)
                 let fraction = position - Double(lowerIndex)
 
-                // The artwork colour underneath, so the gradient's soft edges blend into it rather
-                // than the system background. Also stands in for the gradient with Reduce Motion on.
-                palettes[lowerIndex].base.mix(with: palettes[upperIndex].base, by: fraction)
-
-                if !reduceMotion {
-                    // The incoming page's gradient fades in over the outgoing one. Layers are keyed by
-                    // page index, so a page's gradient keeps running as it goes from incoming to
-                    // current, rather than being rebuilt (and jumping) as the scroll lands.
-                    ForEach(Array(Set([lowerIndex, upperIndex])).sorted(), id: \.self) { index in
-                        AnimatedGradient(blobs: palettes[index].blobs, speed: speed)
+                if reduceMotion {
+                    palettes[lowerIndex].base.mix(with: palettes[upperIndex].base, by: fraction)
+                } else {
+                    // Fade the incoming backdrop over the outgoing one. Its solid base covers
+                    // the old blobs completely before the old layer is removed at the page boundary.
+                    ForEach(lowerIndex...upperIndex, id: \.self) { index in
+                        AnimatedBackdrop(palette: palettes[index], speed: speed)
                             .equatable()
                             .opacity(index == lowerIndex ? 1 : fraction)
                             .transition(.opacity)
@@ -62,16 +59,20 @@ struct FeedBackgroundView: View {
     }
 }
 
-/// A moving gradient of shades around one colour.
+/// A complete page backdrop, with its translucent gradient drawn over an opaque base.
 ///
 /// Equatable so it's only updated when its colour or speed changes, not every time the scroll
 /// position moves its opacity: updating `FluidGradient` restarts its animation timers.
-private struct AnimatedGradient: View, Equatable {
-    let blobs: [Color]
+private struct AnimatedBackdrop: View, Equatable {
+    let palette: ArtworkPalette.Background
     let speed: Double
 
     var body: some View {
-        FluidGradient(blobs: blobs, speed: speed, blur: 0.85)
+        ZStack {
+            palette.base
+            FluidGradient(blobs: palette.blobs, speed: speed, blur: 0.85)
+        }
+        .compositingGroup()
     }
 }
 
