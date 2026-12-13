@@ -381,6 +381,16 @@ struct FeedItemView: View {
         }
         .frame(width: side, height: side)
         .background(artworkPlaceholderColor)
+        #if DEBUG
+        .overlay {
+            if let image = SampleFeed.screenshotArtwork(for: item.id) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .onAppear(perform: SampleFeed.markScreenshotReady)
+            }
+        }
+        #endif
         .clipShape(shape)
         // Decorative for VoiceOver: the page's text already names the item
         .accessibilityHidden(true)

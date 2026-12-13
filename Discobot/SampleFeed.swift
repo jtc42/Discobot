@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import MusicKit
+import UIKit
 
 /// A canned recommendations feed for development: simulators (which can't sign in to Apple Music),
 /// SwiftUI previews, and generating App Store screenshots.
@@ -20,6 +21,41 @@ enum SampleFeed {
     /// Whether to load the bundled sample feed instead of the user's recommendations
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: "UseSampleFeed")
+    }
+
+    /// Launch options used by the App Store screenshot script.
+    static var screenshotItemID: String? {
+        isEnabled ? UserDefaults.standard.string(forKey: "ScreenshotItemID") : nil
+    }
+
+    private static let screenshotArtwork: UIImage? = {
+        guard screenshotItemID != nil else { return nil }
+        let file = URL.temporaryDirectory.appending(path: "DiscobotScreenshotArtwork.jpg")
+        return UIImage(contentsOfFile: file.path)
+    }()
+
+    static func screenshotArtwork(for itemID: MusicItemID) -> UIImage? {
+        itemID.rawValue == screenshotItemID ? screenshotArtwork : nil
+    }
+
+    static func screenshotProgress(for itemID: MusicItemID) -> TrackProgress? {
+        guard itemID.rawValue == screenshotItemID else { return nil }
+        let defaults = UserDefaults.standard
+        let count = previewURLs(for: itemID).count
+        let index = defaults.integer(forKey: "ScreenshotTrackIndex")
+        let progress = defaults.float(forKey: "ScreenshotTrackProgress")
+        guard (0..<count).contains(index), (0...1).contains(progress) else { return nil }
+        return TrackProgress(index: index, count: count, progress: progress)
+    }
+
+    static func markScreenshotReady() {
+        guard let token = UserDefaults.standard.string(forKey: "ScreenshotToken") else { return }
+        let file = URL.temporaryDirectory.appending(path: "DiscobotScreenshotReady")
+        do {
+            try Data(token.utf8).write(to: file, options: .atomic)
+        } catch {
+            print("Couldn't mark the screenshot as ready: \(error)")
+        }
     }
 
     /// Whether to save the live recommendations response for use as a sample feed

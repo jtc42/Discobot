@@ -357,6 +357,11 @@ struct FeedView: View {
     /// progress; others get a constant (so they don't re-render on every tick, and a newly current
     /// card doesn't briefly show the previous card's progress), with the track count if known.
     private func trackProgress(for page: FeedPage, at index: Int) -> TrackProgress {
+        #if DEBUG
+        if let progress = SampleFeed.screenshotProgress(for: page.item.id) {
+            return progress
+        }
+        #endif
         let knownCount = PreviewCache.shared.trackCount(for: page.item.id) ?? 0
         guard index == currentIndex, page.item == previews.currentItem else {
             return TrackProgress(count: knownCount)
@@ -627,7 +632,7 @@ struct FeedView: View {
         #if DEBUG
         // Development builds can load a canned feed instead (see SampleFeed)
         if SampleFeed.isEnabled {
-            await loadFeed { try SampleFeed.load() }
+            await loadFeed(startingWith: SampleFeed.screenshotItemID) { try SampleFeed.load() }
             return
         }
         #endif
@@ -655,12 +660,18 @@ struct FeedView: View {
 
     /// Loads recommendations from `source` into the feed, showing the loading and error states.
     private func loadFeed(
+        startingWith itemID: String? = nil,
         from source: () async throws -> MusicItemCollection<MusicPersonalRecommendation>
     ) async {
         do {
             let recommendations = try await source()
             recommendationsBatch = recommendations
-            flatPages = flattenRecommendations(recommendations: recommendations)
+            var pages = flattenRecommendations(recommendations: recommendations)
+            if let itemID, let index = pages.firstIndex(where: { $0.item.id.rawValue == itemID }) {
+                let page = pages.remove(at: index)
+                pages.insert(page, at: 0)
+            }
+            flatPages = pages
             previews.setEnabled(!previewMuted)
             focusPreviews()
         } catch let error as MusicTokenRequestError {

@@ -24,6 +24,18 @@ Discobot is essentially a standalone app providing something a bit like the new 
 * Animated card backgrounds for the aesthetic
 * Supports system light and dark modes
 
+## App Store screenshots
+
+With the iPhone 18 Pro, iPhone 18 Pro Max, and iPhone Duo simulators installed in Xcode, switch the Duo to its inner display in Simulator. Run this from the repository root.
+
+```sh
+python3 Scripts/capture-app-store-screenshots.py
+```
+
+The script builds Discobot in Debug, launches it with `-UseSampleFeed YES`, and captures Your Essentials, Ninja Tuna, Infinite Health, Atmospheres, and Life on Planet B. Albums and playlists are enabled. Each card has its own fixed preview track and progress, consistent across devices.
+
+The JPEGs go into device folders under `AppStoreScreenshots-<timestamp>`. Screenshot launches use Dark Mode. Use `--device duo` to capture only the Duo or `--output <folder>` to choose a destination.
+
 ## Todo list
 
 - [x] Add playlist/album filter 

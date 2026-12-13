@@ -12,6 +12,9 @@ struct DiscobotApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if DEBUG
+                .preferredColorScheme(SampleFeed.screenshotItemID == nil ? nil : .dark)
+                #endif
         }
     }
 }
