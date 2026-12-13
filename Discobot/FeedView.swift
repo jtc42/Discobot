@@ -29,6 +29,12 @@ extension FeedPage {
     }
 }
 
+/// What the pager's scroll geometry is read for: where it is, and the height it's laid out in.
+private struct PagerMetrics: Equatable {
+    var position: Double
+    var containerHeight: CGFloat
+}
+
 struct FeedView: View {
     @State var musicAuthorizationStatus: MusicAuthorization.Status?
 
@@ -246,11 +252,21 @@ struct FeedView: View {
                 beginResize()
             }
             // Crossfade previews continuously as the feed moves, including while it settles
-            .onScrollGeometryChange(for: Double.self) { scrollGeometry in
-                pagePosition(of: scrollGeometry, pageStride: pageHeight)
-            } action: { _, position in
+            .onScrollGeometryChange(for: PagerMetrics.self) { scrollGeometry in
+                PagerMetrics(
+                    position: pagePosition(of: scrollGeometry, pageStride: pageHeight),
+                    containerHeight: scrollGeometry.containerSize.height
+                )
+            } action: { old, new in
+                // The scroll view resized, and this position is measured against the old offset. Start
+                // the resize now, rather than waiting for the layout change to reach the handler
+                // below, so the wrong position never reaches the background or audio.
+                if old.containerHeight != new.containerHeight {
+                    beginResize()
+                }
                 // Mid-resize positions are meaningless (see isResizing)
                 guard !isResizing else { return }
+                let position = new.position
                 crossfade(at: position)
                 scrollState.position = position
                 let nearest = Int(position.rounded())
@@ -417,8 +433,14 @@ struct FeedView: View {
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
             isResizing = false
-            scrollState.position = Double(currentIndex)
+            // Ease the background onto the current item rather than snapping to it
+            scrollState.isSmoothing = true
+            withAnimation(.easeInOut(duration: 0.4)) {
+                scrollState.position = Double(currentIndex)
+            }
             crossfade(at: Double(currentIndex))
+            try? await Task.sleep(for: .milliseconds(500))
+            scrollState.isSmoothing = false
         }
     }
 

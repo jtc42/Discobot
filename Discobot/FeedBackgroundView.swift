@@ -8,6 +8,9 @@ import SwiftUI
 @Observable
 final class FeedScrollState {
     var position: Double = 0
+    /// Lets changes to `position` animate. Off by default, so the background follows the scroll
+    /// exactly; on briefly when the position jumps (e.g. after a resize) so the change eases in.
+    var isSmoothing = false
 }
 
 /// The feed's backdrop: a slowly moving gradient in the current item's artwork colours,
@@ -44,12 +47,17 @@ struct FeedBackgroundView: View {
                         AnimatedGradient(color: colors[index], speed: speed)
                             .equatable()
                             .opacity(index == lowerIndex ? 1 : fraction)
+                            .transition(.opacity)
                     }
                 }
             }
         }
-        // Follow the scroll exactly, never animating between positions
-        .transaction { $0.animation = nil }
+        // Follow the scroll exactly, unless a jump is being eased
+        .transaction { [scroll] transaction in
+            if !scroll.isSmoothing {
+                transaction.animation = nil
+            }
+        }
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
