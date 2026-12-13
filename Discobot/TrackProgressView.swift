@@ -72,11 +72,15 @@ struct TrackProgressView: View {
             }
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
+                    // Start with a round dot so the end caps keep their radius as the fill grows.
+                    let minimumWidth = min(geometry.size.height, geometry.size.width)
+
                     Capsule()
                         .fill(color)
-                        .frame(width: geometry.size.width * fill)
+                        .frame(width: max(minimumWidth, geometry.size.width * fill))
                         // Updates arrive every 0.25s. Only animate the fill between updates.
                         .animation(.linear(duration: 0.25), value: fill)
+                        .opacity(fill > 0 ? 1 : 0)
                 }
             }
     }
