@@ -170,41 +170,45 @@ struct FeedItemView: View {
         }
     }
 
-    /// A declaration of the Play/Pause button, and (if appropriate) the Join button, side by side.
+    /// Playback and Open actions share a glass container so their effects can interact.
     private func primaryButtons(palette: ArtworkPalette.Foreground) -> some View {
-        HStack {
-            // Open in Apple Music button, hidden if the item has no URL so Play fills the width
-            if let url = appleMusicURL {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                // Open in Apple Music button, hidden if the item has no URL so Play fills the width
+                if let url = appleMusicURL {
+                    Button(action: {
+                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                    }) {
+                        HStack {
+                            Image(systemName: "arrow.up.forward.app")
+                            Text("Open")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 18)
+                        .padding(8)
+                    }
+                    .buttonStyle(.glass)
+                }
+
+                // Play button
                 Button(action: {
-                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                    playTapCount += 1
+                    handlePlayButtonSelected()
                 }) {
                     HStack {
-                        Image(systemName: "arrow.up.forward.app")
-                        Text("Open")
+                        Image(systemName: isPlayingThisAlbum ? "pause.fill" : "play.fill")
+                            .contentTransition(.symbolEffect(.replace))
+                            .symbolEffect(.bounce, value: playTapCount)
+                        Text(isPlayingThisAlbum ? "Pause" : "Play")
                     }
                     .frame(maxWidth: .infinity, minHeight: 18)
                     .padding(8)
+                    .foregroundStyle(palette.playLabel)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.glassProminent)
+                .tint(palette.playFill)
+                .animation(.easeInOut(duration: 0.1), value: isPlayingThisAlbum)
+                .sensoryFeedback(.impact(weight: .medium), trigger: playTapCount)
             }
-
-            // Play button
-            Button(action: {
-                playTapCount += 1
-                handlePlayButtonSelected()
-            }) {
-                HStack {
-                    Image(systemName: isPlayingThisAlbum ? "pause.fill" : "play.fill")
-                        .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.bounce, value: playTapCount)
-                    Text(isPlayingThisAlbum ? "Pause" : "Play")
-                }
-                .frame(maxWidth: .infinity, minHeight: 18)
-                .padding(8)
-            }
-            .buttonStyle(ArtworkPlayButtonStyle(fill: palette.playFill, label: palette.playLabel))
-            .animation(.easeInOut(duration: 0.1), value: isPlayingThisAlbum)
-            .sensoryFeedback(.impact(weight: .medium), trigger: playTapCount)
         }
     }
 
@@ -537,21 +541,6 @@ private struct ArtworkPlaybackHalo: View {
     private var glow: some View {
         shape.fill(color)
             .blur(radius: 8)
-    }
-}
-
-private struct ArtworkPlayButtonStyle: ButtonStyle {
-    let fill: Color
-    let label: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .fontWeight(.semibold)
-            .foregroundStyle(label)
-            .frame(minHeight: 44)
-            .background(fill, in: .capsule)
-            .contentShape(.capsule)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }
 
